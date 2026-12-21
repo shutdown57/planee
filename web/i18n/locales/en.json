@@ -491,9 +491,11 @@
     "related": "Related help",
     "download": "Download {file}",
     "copy": "Copy command",
+    "copyPrompt": "Copy prompt",
+    "prompt": "Example prompt",
     "command": "Shell command",
-    "copied": "Command copied.",
-    "copyFailed": "Copy failed. Select the command text to copy it.",
+    "copied": "Copied to clipboard.",
+    "copyFailed": "Copy failed. Select the text and copy it.",
     "auth": {
       "signIn": "Use the email address on your invitation. If you forgot your password, request a reset link below.",
       "resetEmail": "If the email does not arrive, check your spam folder and verify the address. Contact your Planee administrator if you still need access.",

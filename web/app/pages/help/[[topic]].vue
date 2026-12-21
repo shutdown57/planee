@@ -205,6 +205,7 @@ const destination = computed(() => {
                 <li v-for="item in block.list" :key="item"><HelpInline :text="item" /></li>
               </ul>
               <HelpCode v-else-if="'command' in block" :text="helpDocument.commands[block.command]" />
+              <HelpCode v-else-if="'prompt' in block" :text="block.prompt" prompt />
               <p v-else-if="'asset' in block">
                 <a :href="helpResourcePath + helpAssets[block.asset]" :download="helpAssets[block.asset]" class="inline-flex items-center gap-2 rounded-sm font-medium text-primary underline underline-offset-4">
                   <ArrowDownToLine :size="16" aria-hidden="true" />{{ $t('help.download', { file: isolate(helpAssets[block.asset]) }) }}

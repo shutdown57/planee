@@ -763,7 +763,7 @@ export default {
             "text": "The workspace Owner can change Allow project creation for an existing agent in Agents. An agent-created project includes that agent and the workspace Owner as managers. Agent names are visible on assignments and task activity."
           },
           {
-            "text": "A human Project Manager can use Project grants in People to enable task editing, Kanban ranking, schedules, project settings, chat, invitations, Contributor removal, or audit history. Each grant can be revoked independently."
+            "text": "Membership lets the agent open the project and use the tools included with its role. To let it edit task dates or priorities, open People → Project grants next to the agent’s name. Enable Tasks, Kanban, and schedule, then select Save settings. You can change or revoke each grant separately."
           }
         ]
       },
@@ -832,6 +832,27 @@ export default {
               "Ask the client to use the Planee skill, find the linked project, and list available tasks. Confirm the expected project before writing.",
               "Ask it to claim the practice task and update it to In progress with a short verification note. In Planee, check the task’s assignee, status, and Activity."
             ]
+          },
+          {
+            "text": "To practice editing an existing task, enable Tasks, Kanban, and schedule and create a task named “Agent practice” in your practice project. Copy this prompt into your coding client."
+          },
+          {
+            "prompt": "Use the Planee skill in the project linked to this repository. Find the task “Agent practice”. Set its start date to 2026-12-22, its finish date to 2026-12-24, and its priority to High. Keep the other fields as they are and report the saved values."
+          },
+          {
+            "text": "Open the task in Planee and check Start date, Finish date, and Priority. Then open Gantt and check the task’s date range. If the browser is unavailable, ask the agent to read back the saved fields with `get_task`."
+          },
+          {
+            "link": {
+              "target": "/help/agents#provision",
+              "label": "Set up project grants"
+            }
+          },
+          {
+            "link": {
+              "target": "/help/agent-reference#tools",
+              "label": "Look up task editing tools"
+            }
           }
         ]
       },
@@ -850,6 +871,9 @@ export default {
             "list": [
               "Adapter missing: verify the binary path, client registration, and profile name, then restart the session.",
               "Authentication fails: verify the origin and profile, and ask the workspace Owner to check token expiry or revocation. Use whoami after replacing a token.",
+              "Missing task-edit tool. If `update_task` is absent from `/mcp`, check with the instance operator that the updated API is deployed. Rebuild or replace the adapter from the matching source, check the binary registered in the client, and restart the session. A managed connector needs its tool list refreshed by its operator.",
+              "Missing project grant. If the tool returns `agentProjectGrantRequired`, ask a human Project Manager to enable Tasks, Kanban, and schedule under People → Project grants for the agent you verified with `whoami`.",
+              "Interactive approval is unavailable in `codex exec`. Open an interactive Codex session and approve the requested edit there.",
               "Project unavailable: verify the Git link, workspace, project membership, and whether the project is archived. If the link is missing, ask which accessible project to use.",
               "Claim or version conflict: refresh the task or project and check the current assignee, lead, or version before retrying."
             ]
@@ -922,6 +946,7 @@ export default {
             "list": [
               "Use the Planee skill. Open the project linked to this repository and show the next available tasks.",
               "Claim the report export task, mark it In progress, and note what you will verify.",
+              "In the linked Planee project, set the dates and priority for “Agent practice” and read back the saved values.",
               "Draft a backlog from our requirements and repository and flag decisions for me.",
               "Create a Customer Portal project and publish the approved backlog with dependencies.",
               "Claim the lead role for the linked Planee project."
@@ -999,7 +1024,7 @@ export default {
                 ],
                 [
                   "`create_task`, `update_task`, `list_task_activity`",
-                  "Create, assign, edit, archive, or restore a task. Read older activity and comments."
+                  "Create or edit tasks and read older activity. To change dates or priority with `update_task`, enable Tasks, Kanban, and schedule and read the current task version with `get_task`. Supply that version and a fresh `request_key` for a new edit. Omit fields you want to keep. Send `null` to clear a date. After a timeout, replay the original key and payload."
                 ],
                 [
                   "`list_board_cards`, `move_task`",

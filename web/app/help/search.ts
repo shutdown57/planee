@@ -10,6 +10,7 @@ function normalize(value: string) {
 
 function searchable(block: HelpBlock): string {
   if ('text' in block) return block.text
+  if ('prompt' in block) return block.prompt
   if ('steps' in block) return block.steps.join(' ')
   if ('list' in block) return block.list.join(' ')
   if ('table' in block) return [...block.table.headings, ...block.table.rows.flat()].join(' ')

@@ -25,6 +25,7 @@ export type HelpBlock =
   | { steps: readonly string[] }
   | { list: readonly string[] }
   | { command: keyof typeof helpCommands }
+  | { prompt: string }
   | { asset: keyof typeof helpAssets }
   | { link: { target: string; label: string } }
   | { table: { headings: readonly string[]; rows: readonly (readonly string[])[] } }

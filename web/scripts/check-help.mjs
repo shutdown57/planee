@@ -55,6 +55,7 @@ for (const [locale, content] of Object.entries({ en, fa })) {
           commandAndAssetKeys.add(field + ':' + block[field])
         }
         if ('text' in block) prose(block.text, locale, context)
+        if ('prompt' in block) prose(block.prompt, locale, context)
         if ('steps' in block || 'list' in block) {
           const field = 'steps' in block ? 'steps' : 'list'
           assert.ok(block[field].length, context)
