@@ -1,4 +1,4 @@
-.PHONY: dev stop logs generate check
+.PHONY: dev stop logs generate check verify
 dev:
 	docker compose up --build -d
 stop:
@@ -10,3 +10,5 @@ generate:
 check:
 	cd api && go test ./...
 	cd web && npm run typecheck && npm run test:help && npm run build && npm run test:help -- --build
+verify:
+	bash scripts/verify.sh

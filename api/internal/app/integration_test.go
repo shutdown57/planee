@@ -15,9 +15,44 @@ import (
 	"testing"
 	"time"
 
+	"planee/api/internal/db"
+
 	"github.com/fasthttp/websocket"
 	"github.com/gofiber/fiber/v3"
 )
+
+func TestPasswordRecovery(t *testing.T) {
+	databaseURL := os.Getenv("PLANEE_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set PLANEE_TEST_DATABASE_URL to a migrated disposable database")
+	}
+	service, err := Open(t.Context(), Config{DatabaseURL: databaseURL, Origin: "http://planee.test", Development: true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(service.Close)
+	server := service.HTTP()
+	address := newID() + "@example.test"
+	link, err := service.Bootstrap(t.Context(), "Password recovery", address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, user := verifyInvitation(t, server, link, "Reset test owner", "")
+	invoke(t, server, "", "POST", "/auth/forgot-password", map[string]string{"email": newID() + "@example.test"}, 204, nil)
+	invoke(t, server, "", "POST", "/auth/forgot-password", map[string]string{"email": address}, 204, nil)
+
+	// Seed a known reset link so the test can exercise the completion flow without a mail server.
+	token := secret()
+	if err := service.q.CreatePasswordReset(t.Context(), db.CreatePasswordResetParams{UserID: user.ID, TokenHash: digest(token)}); err != nil {
+		t.Fatal(err)
+	}
+	form := map[string]string{"token": token, "password": "second temporary test passphrase"}
+	invoke(t, server, "", "POST", "/auth/reset-password", form, 204, nil)
+	invoke(t, server, "", "POST", "/auth/reset-password", form, 410, nil)
+	invoke(t, server, session, "GET", "/auth/me", nil, 401, nil)
+	invoke(t, server, "", "POST", "/auth/login", map[string]string{"email": address, "password": "temporary passphrase for integration"}, 401, nil)
+	invoke(t, server, "", "POST", "/auth/login", map[string]string{"email": address, "password": form["password"]}, 200, nil)
+}
 
 func TestProjectAccessAndConcurrentScheduling(t *testing.T) {
 	databaseURL := os.Getenv("PLANEE_TEST_DATABASE_URL")

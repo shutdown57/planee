@@ -92,9 +92,21 @@ func (c *Client) request(ctx context.Context, method, path, key string, body any
 		if problem.Code == "" {
 			return fmt.Errorf("Planee returned HTTP %d", res.StatusCode)
 		}
+		switch problem.Code {
+		case "agentTokenRequired":
+			problem.Title += ". Verify the token and profile. If the token changed, configure the profile again and restart MCP."
+		case "projectLeadTaken":
+			problem.Title += ". Read the current project lead before deciding how to proceed."
+		case "agentTaskUnavailable", "agentTaskNotAssigned", "taskConflict":
+			problem.Title += ". Reload task detail and check assignment, version, and recent activity before another write."
+		case "agentRequestConflict":
+			problem.Title += ". Use the original key and payload to recover a previous receipt."
+		}
 		return fmt.Errorf("Planee returned HTTP %d (%s): %s", res.StatusCode, problem.Code, problem.Title)
 	}
-	if err := json.Unmarshal(data, out); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if decoder.Decode(out) != nil || decoder.Decode(new(any)) != io.EOF {
 		return errors.New("Planee returned invalid JSON; verify the configured origin")
 	}
 	return nil

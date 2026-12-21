@@ -3,15 +3,16 @@ import type { helpCommands } from '../../help/commands'
 export const helpGroups = ['start', 'work', 'collaborate', 'access', 'automation'] as const
 
 export const helpTopics = {
-  'first-project': { group: 'start', kind: 'tutorial', sections: ['prepare', 'create', 'assign', 'verify'], related: ['people', 'tasks'], destination: 'workspace' },
+  'first-project': { group: 'start', kind: 'tutorial', sections: ['prepare', 'create', 'assign', 'verify'], related: ['first-task', 'people', 'tasks'], destination: 'workspace' },
+  'first-task': { group: 'start', kind: 'tutorial', sections: ['prepare', 'find', 'update', 'verify'], related: ['find-work', 'tasks', 'permissions'], destination: 'my-tasks' },
   account: { group: 'start', kind: 'guide', sections: ['join', 'sign-in', 'reset', 'settings'], related: ['people', 'find-work'], destination: 'settings' },
-  projects: { group: 'work', kind: 'guide', sections: ['workspace', 'views', 'archive'], related: ['tasks', 'schedule'], destination: 'workspace' },
+  projects: { group: 'work', kind: 'guide', sections: ['workspace', 'views', 'aging', 'archive'], related: ['tasks', 'schedule'], destination: 'workspace' },
   tasks: { group: 'work', kind: 'guide', sections: ['details', 'board', 'discussion', 'restore', 'conflicts'], related: ['find-work', 'schedule'], destination: 'project' },
   'find-work': { group: 'work', kind: 'guide', sections: ['my-tasks', 'search', 'links'], related: ['tasks', 'inbox'], destination: 'my-tasks' },
   schedule: { group: 'collaborate', kind: 'tutorial', sections: ['dates', 'dependency', 'milestone', 'conflicts'], related: ['tasks', 'projects'], destination: 'gantt' },
   messages: { group: 'collaborate', kind: 'guide', sections: ['project-chat', 'direct', 'delivery'], related: ['inbox', 'people'], destination: 'messages' },
   inbox: { group: 'collaborate', kind: 'guide', sections: ['read', 'reconnect'], related: ['messages', 'find-work'], destination: 'inbox' },
-  people: { group: 'access', kind: 'guide', sections: ['invite', 'manage', 'recovery', 'lead'], related: ['permissions', 'first-project'], destination: 'people' },
+  people: { group: 'access', kind: 'guide', sections: ['invite', 'manage', 'workspace-settings', 'recovery', 'lead'], related: ['permissions', 'first-project'], destination: 'people' },
   permissions: { group: 'access', kind: 'reference', sections: ['roles', 'platform', 'missing'], related: ['people', 'agents'], destination: 'people' },
   agents: { group: 'automation', kind: 'tutorial', sections: ['provision', 'install', 'configure', 'connect', 'link', 'try', 'credentials', 'troubleshoot'], related: ['skill', 'agent-reference'], destination: 'agents' },
   skill: { group: 'automation', kind: 'concept', sections: ['install', 'workflow', 'backlog', 'examples'], related: ['agents', 'agent-reference'] },
@@ -48,6 +49,8 @@ export type HelpDocument = {
 }
 
 export const helpResourcePath = '/_planee/help/'
+
+export type HelpSection<T extends HelpTopic = HelpTopic> = typeof helpTopics[T]['sections'][number]
 
 export function helpPath(topic: HelpTopic, section?: string) {
   return '/help/' + topic + (section ? '#' + section : '')

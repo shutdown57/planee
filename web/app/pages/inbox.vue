@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Card } from '~/components/ui/card'
-import { Bell } from 'lucide-vue-next'
+import { Bell } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { type Notification, type NotificationPage } from '~/lib/types'
 const { timestampLabel } = usePlaneeFormats()
@@ -36,7 +36,7 @@ async function read(item: Notification) {
 </script>
 <template>
   <div class="page-content">
-    <div class="page-heading"><div><h1 class="page-title min-w-0 break-words">{{ $t('ui.notifications') }}</h1><p class="page-subtitle">{{ $t('ui.invitationsAssignmentsAndUpdatesFromYourTeam') }}</p></div><div class="page-actions"><ContextHelp topic="inbox" section="reconnect" /><Button variant="outline" :disabled="busy" @click="load()">{{ $t('ui.refresh') }}</Button></div></div>
+    <div class="page-heading"><div><h1 class="page-title min-w-0 break-words">{{ $t('ui.notifications') }}</h1><p class="page-subtitle">{{ $t('ui.invitationsAssignmentsAndUpdatesFromYourTeam') }}</p></div><div class="page-actions"><ContextHelp topic="inbox" :section="connection === 'offline' ? 'reconnect' : 'read'" /><Button variant="outline" :disabled="busy" @click="load()">{{ $t('ui.refresh') }}</Button></div></div>
     <p v-if="connection === 'offline'" class="mb-4 text-sm text-muted-foreground" role="status">{{ $t('ui.reconnectingToLiveUpdates') }}</p>
     <FeedbackAlert v-if="error">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
     <p v-else-if="busy && !notifications.length" class="loading-panel" role="status">{{ $t('ui.loadingNotifications') }}</p>

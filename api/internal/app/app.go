@@ -145,6 +145,7 @@ func (a *App) HTTP() *fiber.App {
 	secured.Get("/chat/ws", a.chatSocket())
 
 	w := secured.Group("/workspaces/:workspace")
+	w.Get("/my-tasks", a.workspaceMyTasks)
 	w.Get("/people", a.workspacePeople)
 	w.Put("/people/:person", a.updateWorkspaceMember)
 	w.Delete("/people/:person", a.removeWorkspaceMember)
@@ -184,6 +185,7 @@ func (a *App) HTTP() *fiber.App {
 	p.Post("/invites/:invite/resend", a.resendInvite)
 	p.Delete("/invites/:invite", a.revokeInvite)
 	p.Get("/audit", a.projectAudit)
+	p.Get("/aging-work", a.agingWork)
 	p.Get("/tasks", a.tasks)
 	p.Post("/tasks", a.createTask)
 	p.Get("/tasks/:task", a.task)

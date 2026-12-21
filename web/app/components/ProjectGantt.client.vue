@@ -2,7 +2,7 @@
 import { Field, FieldLabel } from '~/components/ui/field'
 import { Gantt, escapeHTML, type GanttStatic } from 'dhtmlx-gantt'
 import 'dhtmlx-gantt/codebase/dhtmlxgantt.css'
-import { AlertTriangle, Link2, Milestone as MilestoneIcon, Plus, X } from 'lucide-vue-next'
+import { AlertTriangle, ChevronDown, Link2, Milestone as MilestoneIcon, Plus, X } from '@lucide/vue'
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 import { Card } from '~/components/ui/card'
 import { Button } from '~/components/ui/button'
@@ -18,7 +18,12 @@ const { dateLabel } = usePlaneeFormats()
 const props = defineProps<{ tasks:Task[]; dependencies:Dependency[]; milestones:Milestone[]; base:string; readonly?:boolean }>()
 const emit = defineEmits<{ edit:[id:string]; patchDates:[task:Task, start:string, finish:string]; changed:[] }>()
 const container = useTemplateRef('timeline')
+const taskDatesId = useId()
+const scheduleDetailsId = useId()
+const openDetails = ref<'dates' | 'links'>()
 let chart: GanttStatic | undefined
+let resizeObserver: ResizeObserver | undefined
+let resizeFrame = 0
 const unit = ref<'day' | 'week' | 'month'>('week')
 const error = ref('')
 const dialog = ref<'dependency' | 'milestone'>()
@@ -29,6 +34,7 @@ const busy = ref(false)
 const active = computed(() => props.tasks.filter(task => !task.archived))
 const dated = computed(() => active.value.filter(task => task.start_date && task.finish_date))
 const unscheduled = computed(() => active.value.filter(task => !task.start_date || !task.finish_date))
+const hasTimeline = computed(() => Boolean(dated.value.length || props.milestones.length))
 const byId = computed(() => new Map(active.value.map(task => [task.id, task])))
 const links = computed(() => props.dependencies.filter(link => byId.value.has(link.predecessor_id) && byId.value.has(link.successor_id)))
 const conflicts = computed(() => links.value.filter(link => {
@@ -50,7 +56,7 @@ function dateKey(date: Date) {
 function draw() {
   const gantt = chart
   if (!gantt) return
-  const x = gantt.getScrollState().x
+  const { x, y } = gantt.getScrollState()
   gantt.config.readonly = Boolean(props.readonly)
   const language = localeProperties.value.language
   const day = new Intl.DateTimeFormat(language, { weekday: 'short', day: 'numeric' })
@@ -75,7 +81,7 @@ function draw() {
       .map(link => ({ id:link.predecessor_id + ':' + link.successor_id, source:link.predecessor_id, target:link.successor_id, type:'0' })),
   })
   gantt.setSizes()
-  gantt.scrollTo(x, 0)
+  gantt.scrollTo(x, y)
 }
 
 function initChart() {
@@ -84,6 +90,7 @@ function initChart() {
   const gantt = Gantt.getGanttInstance()
   chart = gantt
   gantt.setSkin(colorMode.value === 'dark' ? 'dark' : 'terrace')
+  gantt.config.autosize = false
   gantt.config.grid_width = 230
   gantt.i18n.setLocale(locale.value)
   // DHTMLX mirrors the coordinates itself. The host stays LTR so the
@@ -153,7 +160,43 @@ function initChart() {
   gantt.init(container.value)
   draw()
 }
-onMounted(initChart)
+
+function scrollTimeline(event: KeyboardEvent) {
+  const gantt = chart
+  if (!gantt || event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const { x, y } = gantt.getScrollState()
+  const row = gantt.config.row_height
+  const page = Math.max(row, (container.value?.clientHeight ?? 0) - (gantt.config.scale_height ?? 0) - row)
+  const delta = {
+    ArrowLeft: [-64, 0], ArrowRight: [64, 0], ArrowUp: [0, -row], ArrowDown: [0, row],
+    PageUp: [0, -page], PageDown: [0, page],
+  }[event.key]
+  if (!delta) return
+  const [horizontal = 0, vertical = 0] = delta
+  gantt.scrollTo(x + horizontal, y + vertical)
+  const position = gantt.getScrollState()
+  if (x !== position.x || y !== position.y) event.preventDefault()
+}
+
+function toggleDetails(panel: 'dates' | 'links') {
+  openDetails.value = openDetails.value === panel ? undefined : panel
+}
+
+onMounted(() => {
+  initChart()
+  resizeObserver = new ResizeObserver(([entry]) => {
+    if (!entry?.contentRect.width || !entry.contentRect.height) return
+    cancelAnimationFrame(resizeFrame)
+    resizeFrame = requestAnimationFrame(() => {
+      const gantt = chart
+      if (!gantt || !hasTimeline.value) return
+      const { x, y } = gantt.getScrollState()
+      gantt.setSizes()
+      gantt.scrollTo(x, y)
+    })
+  })
+  if (container.value) resizeObserver.observe(container.value)
+})
 watch(locale, initChart, { flush: 'post' })
 watch(() => colorMode.value, value => {
   const gantt = chart
@@ -163,7 +206,11 @@ watch(() => colorMode.value, value => {
   gantt.scrollTo(x, y)
 }, { flush: 'post' })
 watch([() => props.tasks, () => props.milestones, () => props.dependencies, () => props.readonly, unit], draw, { flush:'post' })
-onBeforeUnmount(() => chart?.destructor())
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  cancelAnimationFrame(resizeFrame)
+  chart?.destructor()
+})
 
 function editMilestone(item?: Milestone) {
   Object.assign(milestone, item || { id:'', title:'', date:'' })
@@ -189,19 +236,19 @@ async function write(path: string, method: string, body?: unknown) {
 </script>
 
 <template>
-  <div class="min-w-0 space-y-4">
-    <div class="flex flex-wrap items-center gap-2">
-      <Select v-model="unit"><SelectTrigger :aria-label="$t('ui.timelineScale')" class="w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="day">{{ $t('ui.days') }}</SelectItem><SelectItem value="week">{{ $t('ui.weeks') }}</SelectItem><SelectItem value="month">{{ $t('ui.months') }}</SelectItem></SelectContent></Select>
+  <div class="gantt-view">
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <Select v-model="unit"><SelectTrigger :aria-label="$t('ui.timelineScale')" class="w-24 sm:w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="day">{{ $t('ui.days') }}</SelectItem><SelectItem value="week">{{ $t('ui.weeks') }}</SelectItem><SelectItem value="month">{{ $t('ui.months') }}</SelectItem></SelectContent></Select>
       <template v-if="!readonly">
         <Button variant="outline" size="sm" @click="editMilestone()"><MilestoneIcon :size="15" aria-hidden="true" /> {{ $t('ui.milestone') }}</Button>
         <Button variant="outline" size="sm" :disabled="active.length < 2" @click="addLink"><Link2 :size="15" aria-hidden="true" /> {{ $t('ui.dependency') }}</Button>
       </template>
     </div>
     <FeedbackAlert v-if="error && !dialog">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
-    <Alert v-if="conflicts.length" class="border-warning-border bg-warning-bg text-warning" role="status">
+    <Alert v-if="conflicts.length" class="shrink-0 border-warning-border bg-warning-bg text-warning" role="status">
       <AlertTriangle aria-hidden="true" />
       <AlertTitle>{{ $t('ui.scheduleConflicts') }}</AlertTitle>
-      <AlertDescription class="text-warning">
+      <AlertDescription class="gantt-conflicts project-scroll text-warning" role="group" tabindex="0" :aria-label="$t('ui.scheduleConflicts')">
         <ul class="list-disc space-y-1 ps-5">
           <i18n-t scope="global" v-for="link in conflicts" :key="link.predecessor_id + link.successor_id" keypath="ui.scheduleConflict" tag="li">
             <template #successor><Button variant="link" type="button" class="h-auto min-w-0 justify-start whitespace-normal p-0 text-start text-warning underline" @click="emit('edit', link.successor_id)"><bdi>{{ byId.get(link.successor_id)?.title }}</bdi></Button></template>
@@ -210,29 +257,45 @@ async function write(path: string, method: string, body?: unknown) {
         </ul>
       </AlertDescription>
     </Alert>
-    <EmptyState v-if="!dated.length && !milestones.length" :title="$t('ui.setStartAndFinishDatesOnATaskToAddItToTheTimeline')" />
-    <div v-show="dated.length || milestones.length" ref="timeline" dir="ltr" class="gantt-panel" :aria-label="$t('ui.projectTimeline')" />
-    <div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
-      <Card as="section" :aria-label="$t('ui.taskDates')" class="block min-w-0 gap-0 rounded-lg p-4 shadow-none"><h3 class="mb-2 text-sm font-semibold">{{ $t('ui.taskDates') }}</h3>
-        <p v-if="!active.length" class="text-sm text-muted-foreground">{{ $t('ui.noTasksToSchedule') }}</p>
-        <ul v-else class="space-y-1">
-          <li v-for="task in [...unscheduled, ...dated]" :key="task.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-            <Button variant="link" type="button" class="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-start" @click="emit('edit', task.id)"><bdi class="min-w-0 [overflow-wrap:anywhere]">{{ task.title }}</bdi></Button>
-            <span class="text-xs text-muted-foreground">{{ task.start_date && task.finish_date ? $t('ui.dateRange', { start: dateLabel(task.start_date), finish: dateLabel(task.finish_date) }) : task.finish_date ? $t('ui.due', { date: dateLabel(task.finish_date) }) : $t('ui.unscheduled') }}</span>
-          </li>
-        </ul>
+    <EmptyState v-if="!hasTimeline" class="gantt-empty" :title="$t('ui.setStartAndFinishDatesOnATaskToAddItToTheTimeline')" />
+    <div v-show="hasTimeline" ref="timeline" dir="ltr" class="gantt-panel project-scroll" role="region" tabindex="0" :aria-label="$t('ui.projectTimeline')" @keydown="scrollTimeline" />
+    <div class="gantt-details" :class="{ 'gantt-details--open': openDetails }">
+      <Card as="section" class="gantt-detail-card gap-0 rounded-lg p-0 shadow-none" :class="{ 'gantt-detail-card--open': openDetails === 'dates' }" :aria-label="$t('ui.taskDates')">
+        <h3 class="gantt-detail-title">
+          <span>{{ $t('ui.taskDates') }}</span>
+          <Button variant="ghost" type="button" class="gantt-detail-toggle h-auto min-h-11 w-full justify-between whitespace-normal px-3 text-start" :aria-expanded="openDetails === 'dates'" :aria-controls="taskDatesId" @click="toggleDetails('dates')">
+            {{ $t('ui.taskDates') }} <ChevronDown :size="16" aria-hidden="true" />
+          </Button>
+        </h3>
+        <div :id="taskDatesId" class="gantt-detail-body project-scroll" role="group" tabindex="0" :aria-label="$t('ui.taskDates')">
+          <p v-if="!active.length" class="text-sm text-muted-foreground">{{ $t('ui.noTasksToSchedule') }}</p>
+          <ul v-else class="space-y-1">
+            <li v-for="task in [...unscheduled, ...dated]" :key="task.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+              <Button variant="link" type="button" class="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-start" @click="emit('edit', task.id)"><bdi class="min-w-0 [overflow-wrap:anywhere]">{{ task.title }}</bdi></Button>
+              <span class="text-xs text-muted-foreground">{{ task.start_date && task.finish_date ? $t('ui.dateRange', { start: dateLabel(task.start_date), finish: dateLabel(task.finish_date) }) : task.finish_date ? $t('ui.due', { date: dateLabel(task.finish_date) }) : $t('ui.unscheduled') }}</span>
+            </li>
+          </ul>
+        </div>
       </Card>
-      <Card as="section" class="block min-w-0 gap-0 rounded-lg p-4 shadow-none"><h3 class="mb-2 text-sm font-semibold">{{ $t('ui.dependenciesAndMilestones') }}</h3>
-        <p v-if="!links.length && !milestones.length" class="text-sm text-muted-foreground">{{ $t('ui.noDependenciesOrMilestonesYet') }}</p>
-        <ul class="space-y-2">
-          <li v-for="link in links" :key="link.predecessor_id + link.successor_id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-            <span class="flex min-w-0 flex-wrap items-center gap-1 [overflow-wrap:anywhere]"><bdi>{{ byId.get(link.predecessor_id)?.title }}</bdi><span aria-hidden="true" class="rtl:-scale-x-100">→</span><bdi>{{ byId.get(link.successor_id)?.title }}</bdi></span>
-            <Button v-if="!readonly" variant="ghost" size="icon-sm" :aria-label="$t('ui.removeDependency', { name: isolate(byId.get(link.successor_id)?.title || '') })" @click="write('/dependencies/' + link.predecessor_id + '/' + link.successor_id, 'DELETE')"><X :size="14" aria-hidden="true" /></Button>
-          </li>
-          <li v-for="item in milestones" :key="item.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-            <Button variant="link" v-if="!readonly" type="button" class="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-start underline [overflow-wrap:anywhere]" @click="editMilestone(item)"><bdi>{{ item.title }}</bdi></Button><span v-else><bdi>{{ item.title }}</bdi></span><span class="text-xs text-muted-foreground">{{ dateLabel(item.date) }}</span>
-          </li>
-        </ul>
+      <Card as="section" class="gantt-detail-card gap-0 rounded-lg p-0 shadow-none" :class="{ 'gantt-detail-card--open': openDetails === 'links' }" :aria-label="$t('ui.dependenciesAndMilestones')">
+        <h3 class="gantt-detail-title">
+          <span>{{ $t('ui.dependenciesAndMilestones') }}</span>
+          <Button variant="ghost" type="button" class="gantt-detail-toggle h-auto min-h-11 w-full justify-between whitespace-normal px-3 text-start" :aria-expanded="openDetails === 'links'" :aria-controls="scheduleDetailsId" @click="toggleDetails('links')">
+            {{ $t('ui.dependenciesAndMilestones') }} <ChevronDown :size="16" aria-hidden="true" />
+          </Button>
+        </h3>
+        <div :id="scheduleDetailsId" class="gantt-detail-body project-scroll" role="group" tabindex="0" :aria-label="$t('ui.dependenciesAndMilestones')">
+          <p v-if="!links.length && !milestones.length" class="text-sm text-muted-foreground">{{ $t('ui.noDependenciesOrMilestonesYet') }}</p>
+          <ul class="space-y-2">
+            <li v-for="link in links" :key="link.predecessor_id + link.successor_id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+              <span class="flex min-w-0 flex-wrap items-center gap-1 [overflow-wrap:anywhere]"><bdi>{{ byId.get(link.predecessor_id)?.title }}</bdi><span aria-hidden="true" class="rtl:-scale-x-100">→</span><bdi>{{ byId.get(link.successor_id)?.title }}</bdi></span>
+              <Button v-if="!readonly" variant="ghost" size="icon-sm" :aria-label="$t('ui.removeDependency', { name: isolate(byId.get(link.successor_id)?.title || '') })" @click="write('/dependencies/' + link.predecessor_id + '/' + link.successor_id, 'DELETE')"><X :size="14" aria-hidden="true" /></Button>
+            </li>
+            <li v-for="item in milestones" :key="item.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+              <Button variant="link" v-if="!readonly" type="button" class="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-start underline [overflow-wrap:anywhere]" @click="editMilestone(item)"><bdi>{{ item.title }}</bdi></Button><span v-else><bdi>{{ item.title }}</bdi></span><span class="text-xs text-muted-foreground">{{ dateLabel(item.date) }}</span>
+            </li>
+          </ul>
+        </div>
       </Card>
     </div>
     <Dialog :open="!!dialog" @update:open="value => { if (!value) dialog = undefined }"><DialogContent>

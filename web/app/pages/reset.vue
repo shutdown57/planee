@@ -33,6 +33,7 @@ async function reset() {
       <Field class="gap-2"><FieldLabel for="password">{{ $t('ui.newPassword') }}</FieldLabel><Input dir="ltr" id="password" v-model="password" type="password" autocomplete="new-password" minlength="12" required /></Field>
       <FieldError v-if="error">{{ $t(error, $t('errors.generic')) }}</FieldError>
       <Button type="submit" class="w-full" :disabled="busy || !token">{{ $t('ui.updatePassword') }}</Button>
+      <NuxtLink v-if="error" to="/login?recover=1" class="inline-block text-sm underline">{{ $t('help.auth.newResetLink') }}</NuxtLink>
     </form>
   </AuthCard>
 </template>

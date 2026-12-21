@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Field, FieldLabel, FieldError } from '~/components/ui/field'
-import { Archive, History, MessageSquare } from 'lucide-vue-next'
+import { Archive, History, MessageSquare } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
@@ -11,11 +11,12 @@ import { priorities, stages, type Person, type Task, type TaskEntry } from '~/li
 
 const { timestampLabel } = usePlaneeFormats()
 const { activityText } = useSystemMessages()
-const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean }>()
-const emit = defineEmits<{ close: []; saved: [task: Task] }>()
+const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean; projectLink?: string }>()
+const emit = defineEmits<{ close: []; saved: [task: Task]; unavailable: [code: string] }>()
 const form = reactive({ title:'', description:'', status:'todo' as Task['status'], priority:'none' as Task['priority'], assignee_id:'', labels:'', start_date:'', finish_date:'', version:0, archived:false })
 const entries = ref<TaskEntry[]>([])
 const loading = ref(false)
+const loadFailed = ref(false)
 const busy = ref(false)
 const error = ref('')
 const stale = ref(false)
@@ -33,20 +34,29 @@ function fill(task?: Task) {
 async function load(signal?: AbortSignal, keepDraft = false) {
   if (!props.taskId) { fill(); entries.value = []; return }
   loading.value = true
+  loadFailed.value = false
   try {
     const result = await api<{task:Task;entries:TaskEntry[]}>(props.base + '/tasks/' + props.taskId, { signal })
+    if (signal?.aborted) return
     if (!keepDraft) fill(result.task)
     else form.version = result.task.version
     entries.value = result.entries
     stale.value = false
-  } catch (e) { if (!signal?.aborted) error.value = errorKey(e) }
+  } catch (e) {
+    if (signal?.aborted) return
+    error.value = errorKey(e)
+    loadFailed.value = true
+    if (e instanceof RequestError && [401, 403, 404].includes(e.status)) emit('unavailable', error.value)
+  }
   finally { if (!signal?.aborted) loading.value = false }
 }
-watch([() => props.open, () => props.taskId], ([open], _, onCleanup) => {
+watch([() => props.open, () => props.taskId, () => props.base], ([open], _, onCleanup) => {
   if (!open) return
   const abort = new AbortController()
   onCleanup(() => abort.abort())
   error.value = ''
+  loadFailed.value = false
+  entries.value = []
   stale.value = false
   comment.value = ''
   mention.value = 'none'
@@ -65,7 +75,8 @@ async function save(archived = form.archived) {
     emit('close')
   } catch (e) {
     error.value = errorKey(e)
-    stale.value = e instanceof RequestError && e.status === 409 && error.value.startsWith('This task changed')
+    if (e instanceof RequestError && [401, 403, 404].includes(e.status)) emit('unavailable', error.value)
+    stale.value = e instanceof RequestError && e.status === 409 && e.code === 'taskConflict'
   } finally { busy.value = false }
 }
 async function sendComment() {
@@ -79,7 +90,10 @@ async function sendComment() {
     mention.value = 'none'
     const result = await api<{entries:TaskEntry[]}>(props.base + '/tasks/' + props.taskId)
     entries.value = result.entries
-  } catch (e) { error.value = errorKey(e) }
+  } catch (e) {
+    error.value = errorKey(e)
+    if (e instanceof RequestError && [401, 403, 404].includes(e.status)) emit('unavailable', error.value)
+  }
   finally { busy.value = false }
 }
 function markMention(value: unknown) {
@@ -99,7 +113,14 @@ function markMention(value: unknown) {
       <SheetHeader class="border-b"><SheetTitle>{{ taskId ? $t('ui.taskDetails') : $t('ui.newTask') }}</SheetTitle><SheetDescription>{{ taskId ? $t('ui.updateTheTaskOrReviewItsActivity') : $t('ui.startWithATitleAddTheRestWhenYoureReady') }}</SheetDescription></SheetHeader>
       <div class="space-y-6 p-5 pt-1">
         <p v-if="loading" role="status" class="text-sm text-muted-foreground">{{ $t('ui.loadingTask') }}</p>
+        <div v-else-if="loadFailed" class="space-y-3">
+          <FeedbackAlert>{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
+          <Button type="button" variant="outline" @click="error = ''; load()">{{ $t('ui.retry') }}</Button>
+        </div>
         <form v-else class="space-y-4" @submit.prevent="save()">
+          <Button v-if="projectLink" as-child variant="outline" size="sm">
+            <NuxtLink :to="projectLink" target="_blank" rel="noopener">{{ $t('ui.openProjectInNewTab') }}</NuxtLink>
+          </Button>
           <fieldset class="space-y-4" :disabled="readonly || busy">
             <Field class="gap-2"><FieldLabel for="task-title">{{ $t('ui.title') }}</FieldLabel><Input dir="auto" id="task-title" v-model="form.title" required maxlength="200" /></Field>
             <Field class="gap-2"><FieldLabel for="task-description">{{ $t('ui.description') }}</FieldLabel><Textarea dir="auto" id="task-description" v-model="form.description" rows="3" /></Field>
@@ -123,7 +144,7 @@ function markMention(value: unknown) {
             <Button v-if="taskId" type="button" variant="outline" :disabled="busy || stale" @click="save(!form.archived)"><Archive :size="15" aria-hidden="true" /> {{ form.archived ? $t('ui.restoreTask') : $t('ui.archiveTask') }}</Button>
           </div>
         </form>
-        <section v-if="taskId && !loading" class="space-y-3 border-t pt-4">
+        <section v-if="taskId && !loading && !loadFailed" class="space-y-3 border-t pt-4">
           <h3 class="flex items-center gap-2 text-sm font-semibold"><History :size="16" aria-hidden="true" /> {{ $t('ui.activity') }}</h3>
           <form v-if="!readonly && !form.archived" class="space-y-2" @submit.prevent="sendComment">
             <Label for="comment">{{ $t('ui.comment') }}</Label><Textarea dir="auto" id="comment" v-model="comment" maxlength="4000" />
@@ -134,6 +155,7 @@ function markMention(value: unknown) {
           </form>
           <ul class="divide-y"><li v-for="entry in entries" :key="entry.id" class="py-3"><p class="text-xs text-muted-foreground"><bdi>{{ entry.actor_name }}</bdi> · {{ timestampLabel(entry.created_at) }}</p><p dir="auto" class="mt-1 whitespace-pre-wrap break-words text-sm">{{ entry.kind === 'comment' ? entry.body : activityText(entry.body) }}</p></li></ul>
         </section>
+        <ContextHelp topic="tasks" :section="stale ? 'conflicts' : 'details'" />
       </div>
     </SheetContent>
   </Sheet>

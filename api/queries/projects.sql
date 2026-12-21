@@ -13,9 +13,12 @@ WHERE id = $1 AND workspace_id = $2 RETURNING *;
 -- name: ListTasks :many
 SELECT * FROM tasks WHERE project_id = $1 ORDER BY status, rank, id;
 -- name: MyTasks :many
-SELECT t.*, p.name AS project_name, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id
-JOIN project_members m ON m.project_id = p.id AND m.user_id = t.assignee_id
-WHERE t.assignee_id = $1 AND NOT t.archived AND NOT p.archived
+SELECT t.*, p.name AS project_name, p.workspace_id, w.name AS workspace_name
+FROM tasks t JOIN projects p ON p.id = t.project_id
+JOIN workspaces w ON w.id = p.workspace_id
+JOIN project_members m ON m.project_id = p.id AND m.workspace_id = p.workspace_id AND m.user_id = t.assignee_id
+WHERE t.assignee_id = sqlc.arg(assignee_id) AND NOT t.archived AND NOT p.archived
+AND (sqlc.narg(workspace_id)::text IS NULL OR p.workspace_id = sqlc.narg(workspace_id)::text)
 ORDER BY t.finish_date NULLS LAST, t.id;
 -- name: SearchTasks :many
 SELECT t.*, p.name AS project_name, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id

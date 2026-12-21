@@ -461,7 +461,7 @@
     "/my-tasks": {
       "get": {
         "operationId": "myTasks",
-        "summary": "My tasks",
+        "summary": "My tasks across accessible workspaces",
         "tags": [
           "Workspace"
         ],
@@ -473,7 +473,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Task"
+                    "$ref": "#/components/schemas/AssignedTask"
                   }
                 }
               }
@@ -490,6 +490,51 @@
             }
           }
         }
+      }
+    },
+    "/workspaces/{workspace}/my-tasks": {
+      "get": {
+        "operationId": "workspaceMyTasks",
+        "summary": "My tasks in one workspace",
+        "tags": [
+          "Workspace"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AssignedTask"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
       }
     },
     "/notifications": {
@@ -2448,6 +2493,109 @@
         ]
       }
     },
+    "/workspaces/{workspace}/projects/{project}/aging-work": {
+      "get": {
+        "operationId": "agingWork",
+        "summary": "List active project tasks, oldest first",
+        "tags": [
+          "Project"
+        ],
+        "responses": {
+          "200": {
+            "description": "Active tasks with unknown start times listed last",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "as_of": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "progress",
+                              "blocked"
+                            ]
+                          },
+                          "assignee_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "started_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time",
+                            "description": "Observed start of the current active period. Null when the start predates tracking."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "status",
+                          "assignee_id",
+                          "started_at"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "as_of",
+                    "tasks"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
     "/workspaces/{workspace}/projects/{project}/tasks": {
       "get": {
         "operationId": "tasks",
@@ -3312,9 +3460,34 @@
                   "items": {
                     "$ref": "#/components/schemas/AgentAccount"
                   }
+                },
+                "example": [
+                  {
+                    "id": "11111111111111111111111111111111",
+                    "name": "Planning assistant",
+                    "create_projects": true,
+                    "expires_at": null,
+                    "workspace_member": true
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
           },
           "default": {
             "description": "Request failed",
@@ -3326,7 +3499,13 @@
               }
             }
           }
-        }
+        },
+        "description": "Actual workspace Owner only. Includes both active and removed agent accounts. Token values are never listed.",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       },
       "post": {
         "operationId": "createAgent",
@@ -3354,7 +3533,8 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "maxLength": 120
+                    "maxLength": 120,
+                    "description": "At most 120 UTF-8 bytes. Leading and trailing whitespace is trimmed."
                   },
                   "create_projects": {
                     "type": "boolean"
@@ -3363,6 +3543,10 @@
                 "required": [
                   "name"
                 ]
+              },
+              "example": {
+                "name": "Planning assistant",
+                "create_projects": true
               }
             }
           }
@@ -3391,6 +3575,43 @@
                     "name",
                     "create_projects"
                   ]
+                },
+                "example": {
+                  "id": "11111111111111111111111111111111",
+                  "name": "Planning assistant",
+                  "create_projects": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AgentInvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
+          },
+          "422": {
+            "description": "agentName — Enter a nonblank agent name of at most 120 UTF-8 bytes.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3405,7 +3626,13 @@
               }
             }
           }
-        }
+        },
+        "description": "Actual workspace Owner only. Create a workspace-scoped agent account. Token issuance is a separate action.",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/workspaces/{workspace}/agents/{agent}": {
@@ -3449,6 +3676,9 @@
                 "required": [
                   "create_projects"
                 ]
+              },
+              "example": {
+                "create_projects": false
               }
             }
           }
@@ -3456,6 +3686,38 @@
         "responses": {
           "204": {
             "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/AgentInvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
+          },
+          "422": {
+            "description": "agentCreationPermission — Supply create_projects as a boolean.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "default": {
             "description": "Request failed",
@@ -3467,7 +3729,13 @@
               }
             }
           }
-        }
+        },
+        "description": "Actual workspace Owner only. Change the project-creation permission for the agent.",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/workspaces/{workspace}/agents/{agent}/token": {
@@ -3477,7 +3745,7 @@
         "tags": [
           "Agents and project lead"
         ],
-        "description": "The previous credential immediately becomes invalid. The new token is shown only in this response.",
+        "description": "Actual workspace Owner only. Issue or rotate a 90-day token. The old token stops working immediately. The response shows the new token once and must be handled as a secret.",
         "parameters": [
           {
             "name": "workspace",
@@ -3509,6 +3777,22 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
           "default": {
             "description": "Request failed",
             "content": {
@@ -3519,7 +3803,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       },
       "delete": {
         "operationId": "revokeAgentToken",
@@ -3551,6 +3840,22 @@
           "204": {
             "description": "Success"
           },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
           "default": {
             "description": "Request failed",
             "content": {
@@ -3561,7 +3866,13 @@
               }
             }
           }
-        }
+        },
+        "description": "Actual workspace Owner only. Immediately revoke the current token.",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/workspaces/{workspace}/projects/{project}/agents": {
@@ -3614,9 +3925,31 @@
                       "name"
                     ]
                   }
+                },
+                "example": [
+                  {
+                    "id": "11111111111111111111111111111111",
+                    "name": "Planning assistant"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
           },
           "default": {
             "description": "Request failed",
@@ -3628,7 +3961,13 @@
               }
             }
           }
-        }
+        },
+        "description": "Project Manager only. List agents that currently belong to the workspace and have no membership in this project.",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/workspaces/{workspace}/projects/{project}/agents/{agent}": {
@@ -3685,6 +4024,9 @@
                 "required": [
                   "role"
                 ]
+              },
+              "example": {
+                "role": "contributor"
               }
             }
           }
@@ -3692,6 +4034,48 @@
         "responses": {
           "204": {
             "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/AgentInvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "409": {
+            "description": "restoreToEdit — A project or task is archived. A human with the appropriate permission must restore it before the write can proceed.\n\nduplicate — The agent already belongs to the project.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
+          },
+          "422": {
+            "description": "projectRole — Choose contributor or manager.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "default": {
             "description": "Request failed",
@@ -3703,7 +4087,13 @@
               }
             }
           }
-        }
+        },
+        "description": "Manager of an active project only. Add a workspace agent as Contributor or Manager. Use project membership management to change an existing membership.",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/workspaces/{workspace}/projects/{project}/lead": {
@@ -3755,6 +4145,9 @@
                 "required": [
                   "lead_id"
                 ]
+              },
+              "example": {
+                "lead_id": null
               }
             }
           }
@@ -3766,9 +4159,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "id": "33333333333333333333333333333333",
+                  "workspace_id": "22222222222222222222222222222222",
+                  "name": "Website launch",
+                  "description": "Prepare the launch",
+                  "archived": false,
+                  "lead_id": null
                 }
               }
             }
+          },
+          "400": {
+            "description": "invalidBody — Send lead_id as a project member ID or null.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentManagementSessionRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "409": {
+            "description": "restoreToEdit — A project or task is archived. A human with the appropriate permission must restore it before the write can proceed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
           },
           "default": {
             "description": "Request failed",
@@ -3780,7 +4220,13 @@
               }
             }
           }
-        }
+        },
+        "description": "Manager of an active project only. Set a current member or agent as lead, or send a null lead_id to clear the slot. The change does not grant project membership.",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ]
       }
     },
     "/agent/me": {
@@ -3802,9 +4248,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AgentIdentity"
+                },
+                "example": {
+                  "id": "11111111111111111111111111111111",
+                  "name": "Planning assistant",
+                  "workspace_id": "22222222222222222222222222222222",
+                  "workspace_name": "Delivery",
+                  "create_projects": true
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
           },
           "default": {
             "description": "Request failed",
@@ -3816,7 +4275,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Send a workspace agent bearer token without a Planee session cookie. Use this operation to verify the identity, workspace, and project-creation permission before writing."
       }
     },
     "/agent/workspaces/{workspace}/projects": {
@@ -3846,8 +4306,9 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^[a-f0-9]{32}$"
-            }
+              "pattern": "^(?:[a-f0-9]{32})?$"
+            },
+            "description": "Use next_after from the previous page. Omit this parameter or send an empty string for the first page."
           },
           {
             "name": "limit",
@@ -3866,42 +4327,37 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "allOf": [
-                          {
-                            "$ref": "#/components/schemas/Project"
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "url": {
-                                "type": "string",
-                                "format": "uri"
-                              }
-                            },
-                            "required": [
-                              "url"
-                            ]
-                          }
-                        ]
-                      }
-                    },
-                    "next_after": {
-                      "type": "string",
-                      "description": "Cursor for the next request. Empty on the final page."
+                  "$ref": "#/components/schemas/AgentProjectPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "33333333333333333333333333333333",
+                      "workspace_id": "22222222222222222222222222222222",
+                      "name": "Website launch",
+                      "description": "Prepare the launch",
+                      "archived": false,
+                      "lead_id": null,
+                      "role": "manager",
+                      "url": "https://planee.example.com/w/22222222222222222222222222222222/projects/33333333333333333333333333333333"
                     }
-                  },
-                  "required": [
-                    "items",
-                    "next_after"
-                  ]
+                  ],
+                  "next_after": ""
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AgentInvalidPage"
           },
           "default": {
             "description": "Request failed",
@@ -3913,7 +4369,8 @@
               }
             }
           }
-        }
+        },
+        "description": "List active projects the agent belongs to in its token workspace. Pass next_after as after until it is empty. Items are ordered by ID."
       },
       "post": {
         "operationId": "agentCreateProject",
@@ -3921,7 +4378,7 @@
         "tags": [
           "Agent API"
         ],
-        "description": "Requires the workspace owner to enable project creation for this agent.",
+        "description": "Requires the workspace Owner to enable project creation. The agent and workspace Owner become project Managers. The idempotency key is scoped to this agent and workspace for project creation. The first successful request and identical replays return 201 and the same receipt while access remains valid. A changed payload with the same operation key returns 409.",
         "security": [
           {
             "AgentBearer": []
@@ -3945,7 +4402,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,128}$"
-            }
+            },
+            "example": "launch-2026-12-21-first"
           }
         ],
         "requestBody": {
@@ -3957,17 +4415,23 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "maxLength": 120
+                    "maxLength": 120,
+                    "description": "At most 120 UTF-8 bytes. Leading and trailing whitespace is trimmed."
                   },
                   "description": {
                     "type": "string",
-                    "maxLength": 4000
+                    "maxLength": 4000,
+                    "description": "At most 4,000 UTF-8 bytes."
                   }
                 },
                 "required": [
                   "name"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "name": "Website launch",
+                "description": "Prepare the launch"
               }
             }
           }
@@ -3979,6 +4443,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AgentProjectReceipt"
+                },
+                "example": {
+                  "id": "33333333333333333333333333333333",
+                  "workspace_id": "22222222222222222222222222222222",
+                  "url": "https://planee.example.com/w/22222222222222222222222222222222/projects/33333333333333333333333333333333"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AgentInvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nagentProjectCreationForbidden — Project creation is disabled for the account.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "409": {
+            "description": "agentRequestConflict — The key was already used with different input. Reuse the original body to recover the receipt.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "agentRequestConflict": {
+                    "summary": "The key was already used with different input. Reuse the original body to recover the receipt.",
+                    "value": {
+                      "type": "about:blank",
+                      "title": "This idempotency key was already used with a different request",
+                      "status": 409,
+                      "code": "agentRequestConflict"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 128 KiB. The reverse proxy may return a plain HTML error."
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
+          },
+          "422": {
+            "description": "agentRequestKey — Supply a key of 1 to 128 ASCII letters, digits, underscores, or dashes.\n\nprojectName — Provide a nonblank name and use the documented byte limits.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4034,10 +4559,28 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Project"
+                  "$ref": "#/components/schemas/AgentProjectWithRole"
+                },
+                "example": {
+                  "id": "33333333333333333333333333333333",
+                  "workspace_id": "22222222222222222222222222222222",
+                  "name": "Website launch",
+                  "description": "Prepare the launch",
+                  "archived": false,
+                  "lead_id": null,
+                  "role": "manager"
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
           },
           "default": {
             "description": "Request failed",
@@ -4049,7 +4592,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires Contributor or Manager access to the project. Get project metadata and the caller’s role. An accessible archived project can still be read."
       }
     },
     "/agent/workspaces/{workspace}/projects/{project}/claim": {
@@ -4059,7 +4603,7 @@
         "tags": [
           "Agent API"
         ],
-        "description": "Requires manager access and an empty slot or a slot already held by the caller.",
+        "description": "Requires Manager access to an active project. Claim a vacant lead slot. A repeat by the same lead returns the existing project. Project membership determines permissions.",
         "security": [
           {
             "AgentBearer": []
@@ -4092,6 +4636,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "id": "33333333333333333333333333333333",
+                  "workspace_id": "22222222222222222222222222222222",
+                  "name": "Website launch",
+                  "description": "Prepare the launch",
+                  "archived": false,
+                  "lead_id": "11111111111111111111111111111111"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nforbidden — The authenticated account lacks the required role.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "409": {
+            "description": "restoreToEdit — A project or task is archived. A human with the appropriate permission must restore it before the write can proceed.\n\nprojectLeadTaken — The project already has a different lead. Refresh project detail.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "projectLeadTaken": {
+                    "summary": "The project already has a different lead. Refresh project detail.",
+                    "value": {
+                      "type": "about:blank",
+                      "title": "The project already has a lead",
+                      "status": 409,
+                      "code": "projectLeadTaken"
+                    }
+                  }
                 }
               }
             }
@@ -4145,8 +4734,9 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "pattern": "^[a-f0-9]{32}$"
-            }
+              "pattern": "^(?:[a-f0-9]{32})?$"
+            },
+            "description": "Use next_after from the previous page. Omit this parameter or send an empty string for the first page."
           },
           {
             "name": "limit",
@@ -4165,26 +4755,39 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "items": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/AgentTaskSummary"
-                      }
-                    },
-                    "next_after": {
-                      "type": "string",
-                      "description": "Cursor for the next request. Empty on the final page."
+                  "$ref": "#/components/schemas/AgentTaskPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "44444444444444444444444444444444",
+                      "title": "Review launch copy",
+                      "status": "todo",
+                      "priority": "none",
+                      "assignee_id": null,
+                      "labels": [],
+                      "start_date": null,
+                      "finish_date": null,
+                      "version": 1,
+                      "description_excerpt": "Approve the copy"
                     }
-                  },
-                  "required": [
-                    "items",
-                    "next_after"
-                  ]
+                  ],
+                  "next_after": ""
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/AgentInvalidPage"
           },
           "default": {
             "description": "Request failed",
@@ -4196,7 +4799,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires Contributor or Manager access to the project. List unarchived tasks, including completed tasks, ordered by ID. Follow next_after until it is empty. Use task detail for the full description."
       }
     },
     "/agent/workspaces/{workspace}/projects/{project}/tasks/batch": {
@@ -4206,7 +4810,7 @@
         "tags": [
           "Agent API"
         ],
-        "description": "Creates unassigned To do tasks. The batch and dependencies commit together. Maximum body size is 128 KiB.",
+        "description": "Requires Contributor or Manager access to the project. Publish 1 to 25 unassigned To do tasks and up to 100 finish-to-start dependencies as one transaction. Invalid tasks or edges roll back the whole batch. Use exactly one ref or task_id per edge endpoint. Existing endpoints must be active tasks in this project. Submit prerequisite batches first and use their returned IDs. The next batch is a separate transaction. The key is scoped to this agent and project for backlog publication. The first successful request and identical replays return 201 and the same receipt while access remains valid. A changed payload with the same operation key returns 409.",
         "security": [
           {
             "AgentBearer": []
@@ -4239,7 +4843,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,128}$"
-            }
+            },
+            "example": "launch-2026-12-21-first"
           }
         ],
         "requestBody": {
@@ -4248,6 +4853,15 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AgentBatch"
+              },
+              "example": {
+                "tasks": [
+                  {
+                    "ref": "review",
+                    "title": "Review launch copy",
+                    "description": "Approve the copy"
+                  }
+                ]
               }
             }
           }
@@ -4259,6 +4873,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AgentBatchReceipt"
+                },
+                "example": {
+                  "tasks": [
+                    {
+                      "ref": "review",
+                      "id": "44444444444444444444444444444444",
+                      "url": "https://planee.example.com/w/22222222222222222222222222222222/projects/33333333333333333333333333333333?task=44444444444444444444444444444444"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AgentInvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "409": {
+            "description": "restoreToEdit — A project or task is archived. A human with the appropriate permission must restore it before the write can proceed.\n\nagentRequestConflict — The key was already used with different input. Reuse the original body to recover the receipt.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "agentRequestConflict": {
+                    "summary": "The key was already used with different input. Reuse the original body to recover the receipt.",
+                    "value": {
+                      "type": "about:blank",
+                      "title": "This idempotency key was already used with a different request",
+                      "status": 409,
+                      "code": "agentRequestConflict"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 128 KiB. The reverse proxy may return a plain HTML error."
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
+          },
+          "422": {
+            "description": "agentRequestKey — Supply a key of 1 to 128 ASCII letters, digits, underscores, or dashes.\n\nagentBatchSize — Send 1 to 25 tasks and at most 100 dependencies.\n\nagentTaskRef — Use unique ASCII references within the batch.\n\nagentDependencyRef — Use valid endpoint references in the same project.\n\ndependencyCycle — Replace dependencies that create a cycle.\n\ntaskLength — Check the title and description byte limits.\n\ndateOrder — Check the date format, calendar bounds and date order.\n\nlabelCount — Use at most 12 labels.\n\nlabelLength — Use at most 40 UTF-8 bytes per trimmed label.\n\nstatusPriority — Use an allowed priority.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4323,25 +4995,48 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "task": {
-                      "$ref": "#/components/schemas/Task"
-                    },
-                    "entries": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Entry"
-                      }
-                    }
+                  "$ref": "#/components/schemas/AgentTaskDetail"
+                },
+                "example": {
+                  "task": {
+                    "id": "44444444444444444444444444444444",
+                    "project_id": "33333333333333333333333333333333",
+                    "created_by": "11111111111111111111111111111111",
+                    "title": "Review launch copy",
+                    "description": "Approve the copy",
+                    "status": "todo",
+                    "priority": "none",
+                    "assignee_id": null,
+                    "labels": [],
+                    "start_date": null,
+                    "finish_date": null,
+                    "rank": 1,
+                    "version": 1,
+                    "archived": false,
+                    "updated_at": "2026-12-21T12:00:00Z"
                   },
-                  "required": [
-                    "task",
-                    "entries"
+                  "entries": [
+                    {
+                      "id": 1,
+                      "actor_id": "11111111111111111111111111111111",
+                      "actor_name": "Planning assistant",
+                      "kind": "activity",
+                      "body": "Task created",
+                      "created_at": "2026-12-21T12:00:00Z"
+                    }
                   ]
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
           },
           "default": {
             "description": "Request failed",
@@ -4353,7 +5048,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires Contributor or Manager access to the project. Read task fields, current version and the latest 100 activity and comment entries in reverse insertion order."
       }
     },
     "/agent/workspaces/{workspace}/projects/{project}/tasks/{task}/claim": {
@@ -4403,7 +5099,54 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Task"
+                  "$ref": "#/components/schemas/AgentTask"
+                },
+                "example": {
+                  "id": "44444444444444444444444444444444",
+                  "project_id": "33333333333333333333333333333333",
+                  "created_by": "11111111111111111111111111111111",
+                  "title": "Review launch copy",
+                  "description": "Approve the copy",
+                  "status": "todo",
+                  "priority": "none",
+                  "assignee_id": "11111111111111111111111111111111",
+                  "labels": [],
+                  "start_date": null,
+                  "finish_date": null,
+                  "rank": 1,
+                  "version": 2,
+                  "archived": false,
+                  "updated_at": "2026-12-21T12:00:00Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "409": {
+            "description": "restoreToEdit — A project or task is archived. A human with the appropriate permission must restore it before the write can proceed.\n\nagentTaskUnavailable — Refresh task detail. An archived, completed, or already assigned task cannot be newly claimed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "agentTaskUnavailable": {
+                    "summary": "Refresh task detail. An archived, completed, or already assigned task cannot be newly claimed.",
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Only unassigned, unfinished tasks can be claimed",
+                      "status": 409,
+                      "code": "agentTaskUnavailable"
+                    }
+                  }
                 }
               }
             }
@@ -4418,7 +5161,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires Contributor or Manager access to the project. Claim an active, unassigned, unfinished task. Claiming preserves its status. If an unarchived task already belongs to this agent, the current task is returned without another change."
       }
     },
     "/agent/workspaces/{workspace}/projects/{project}/tasks/{task}/status": {
@@ -4428,7 +5172,7 @@
         "tags": [
           "Agent API"
         ],
-        "description": "A stale version returns 409. The status and optional note commit together.",
+        "description": "Requires Contributor or Manager access to the project. Only the currently assigned agent can change an unarchived task in an active project. Send the current version. A nonblank note is added to activity in the same transaction. On a timeout or stale version, reload the task and inspect its activity before making another write.",
         "security": [
           {
             "AgentBearer": []
@@ -4481,11 +5225,14 @@
                   },
                   "version": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 2147483647,
+                    "description": "Use the version returned by task detail or a successful write."
                   },
                   "note": {
                     "type": "string",
-                    "maxLength": 4000
+                    "maxLength": 4000,
+                    "description": "At most 4,000 UTF-8 bytes. Leading and trailing whitespace is trimmed."
                   }
                 },
                 "required": [
@@ -4493,6 +5240,11 @@
                   "version"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "status": "progress",
+                "version": 2,
+                "note": "Review started."
               }
             }
           }
@@ -4503,7 +5255,80 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Task"
+                  "$ref": "#/components/schemas/AgentTask"
+                },
+                "example": {
+                  "id": "44444444444444444444444444444444",
+                  "project_id": "33333333333333333333333333333333",
+                  "created_by": "11111111111111111111111111111111",
+                  "title": "Review launch copy",
+                  "description": "Approve the copy",
+                  "status": "progress",
+                  "priority": "none",
+                  "assignee_id": "11111111111111111111111111111111",
+                  "labels": [],
+                  "start_date": null,
+                  "finish_date": null,
+                  "rank": 1,
+                  "version": 3,
+                  "archived": false,
+                  "updated_at": "2026-12-21T12:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AgentInvalidBody"
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.\n\nagentTaskNotAssigned — Only the assigned agent may update status.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "409": {
+            "description": "restoreToEdit — A project or task is archived. A human with the appropriate permission must restore it before the write can proceed.\n\ntaskConflict — Reload the current version and check the existing status and note before retrying.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "taskConflict": {
+                    "summary": "Reload the current version and check the existing status and note before retrying.",
+                    "value": {
+                      "type": "about:blank",
+                      "title": "This task changed. Reload the latest version and try again.",
+                      "status": 409,
+                      "code": "taskConflict"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 128 KiB. The reverse proxy may return a plain HTML error."
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
+          },
+          "422": {
+            "description": "agentTaskStatus — Use a valid status and a positive current version.\n\ncommentLength — Keep the trimmed note within 4,000 UTF-8 bytes.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -4532,7 +5357,7 @@
       "AgentBearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Workspace-scoped Planee token issued by the workspace owner."
+        "description": "Workspace-scoped Planee token issued by the workspace Owner. Send this token without a browser session cookie."
       }
     },
     "schemas": {
@@ -5004,6 +5829,33 @@
           "version"
         ]
       },
+      "AssignedTask": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Task"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "project_name": {
+                "type": "string"
+              },
+              "workspace_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "workspace_name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "project_name",
+              "workspace_id",
+              "workspace_name"
+            ]
+          }
+        ]
+      },
       "Entry": {
         "type": "object",
         "properties": {
@@ -5444,11 +6296,13 @@
                 },
                 "title": {
                   "type": "string",
-                  "maxLength": 200
+                  "maxLength": 200,
+                  "description": "At most 200 UTF-8 bytes. Leading and trailing whitespace is trimmed."
                 },
                 "description": {
                   "type": "string",
-                  "maxLength": 12000
+                  "maxLength": 12000,
+                  "description": "At most 12,000 UTF-8 bytes."
                 },
                 "priority": {
                   "type": "string",
@@ -5463,7 +6317,8 @@
                   "type": "array",
                   "items": {
                     "type": "string",
-                    "maxLength": 40
+                    "maxLength": 40,
+                    "description": "At most 40 UTF-8 bytes. Leading and trailing whitespace is trimmed."
                   },
                   "maxItems": 12
                 },
@@ -5476,7 +6331,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Gregorian calendar date YYYY-MM-DD, from 1900 through 2200. A start date requires a finish date."
                 },
                 "finish_date": {
                   "anyOf": [
@@ -5487,7 +6343,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Gregorian calendar date YYYY-MM-DD, from 1900 through 2200, on or after the start date if supplied."
                 }
               },
               "required": [
@@ -5626,11 +6483,13 @@
             ]
           },
           "version": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1
           },
           "description_excerpt": {
             "type": "string",
-            "maxLength": 400
+            "maxLength": 400,
+            "description": "At most the first 400 characters. Fetch task detail for the full description."
           }
         },
         "required": [
@@ -5645,6 +6504,317 @@
           "version",
           "description_excerpt"
         ]
+      },
+      "AgentProjectWithRole": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Project"
+          },
+          {
+            "required": [
+              "role"
+            ]
+          }
+        ]
+      },
+      "AgentProjectPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/AgentProjectWithRole"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              ]
+            }
+          },
+          "next_after": {
+            "type": "string",
+            "pattern": "^(?:[a-f0-9]{32})?$",
+            "description": "Pass this value as after to fetch the next page. An empty string means the final page."
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ]
+      },
+      "AgentTaskPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTaskSummary"
+            }
+          },
+          "next_after": {
+            "type": "string",
+            "pattern": "^(?:[a-f0-9]{32})?$",
+            "description": "Pass this value as after to fetch the next page. An empty string means the final page."
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ]
+      },
+      "AgentTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "created_by": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "progress",
+              "blocked",
+              "done"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "none",
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finish_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rank": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Current version. Use it for the next status update."
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "created_by",
+          "title",
+          "description",
+          "status",
+          "priority",
+          "assignee_id",
+          "labels",
+          "start_date",
+          "finish_date",
+          "rank",
+          "version",
+          "archived",
+          "updated_at"
+        ]
+      },
+      "AgentTaskEntry": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Entry"
+          },
+          {
+            "required": [
+              "id",
+              "actor_id",
+              "actor_name",
+              "kind",
+              "body",
+              "created_at"
+            ]
+          }
+        ]
+      },
+      "AgentTaskDetail": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/AgentTask"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTaskEntry"
+            },
+            "maxItems": 100,
+            "description": "The most recent 100 comments and activity entries, newest first. This history has no pagination cursor."
+          }
+        },
+        "required": [
+          "task",
+          "entries"
+        ]
+      }
+    },
+    "responses": {
+      "AgentManagementSessionRequired": {
+        "description": "signInRequired — A signed-in human session is required.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "AgentResourceNotFound": {
+        "description": "notFound — The resource is missing or inaccessible in this workspace. Verify the workspace, IDs, and project membership.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "AgentInvalidBody": {
+        "description": "invalidBody — Send one JSON object. Agent endpoints reject unknown fields and extra JSON values.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "AgentJSONRequired": {
+        "description": "jsonRequired — Send Content-Type: application/json.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "AgentTokenRequired": {
+        "description": "agentTokenRequired — Use a valid, unexpired workspace agent token. Configure a new token after rotation or revocation. This response includes WWW-Authenticate: Bearer.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "agentTokenRequired": {
+                "summary": "Use a valid, unexpired workspace agent token. Configure a new token after rotation or revocation. This response includes WWW-Authenticate: Bearer.",
+                "value": {
+                  "type": "about:blank",
+                  "title": "Use a valid, unexpired Planee agent token",
+                  "status": 401,
+                  "code": "agentTokenRequired"
+                }
+              }
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer realm=\"Planee\""
+          }
+        }
+      },
+      "AgentOriginMismatch": {
+        "description": "invalidOrigin — If an Origin header is supplied, it must match the configured Planee origin.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "AgentInvalidPage": {
+        "description": "invalidAgentPage — Use a valid cursor and a limit from 1 to 100.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
       }
     }
   }

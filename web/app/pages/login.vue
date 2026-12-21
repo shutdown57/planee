@@ -3,11 +3,12 @@ import { Field, FieldLabel, FieldError } from '~/components/ui/field'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 definePageMeta({ layout: false })
+const route = useRoute()
 const { loadSession } = usePlanee()
 const email = ref('')
 const password = ref('')
 const waiting = ref(false)
-const recovery = ref(false)
+const recovery = ref(route.query.recover === '1')
 const message = ref('')
 const error = ref('')
 
@@ -36,6 +37,8 @@ async function submit() {
       <Field v-if="!recovery" class="gap-2"><FieldLabel for="password">{{ $t('ui.password') }}</FieldLabel><Input dir="ltr" id="password" v-model="password" type="password" autocomplete="current-password" required /></Field>
       <FieldError v-if="error">{{ $t(error, $t('errors.generic')) }}</FieldError>
       <p v-if="message" class="text-sm text-muted-foreground" role="status">{{ $t(message) }}</p>
+      <p v-if="recovery && message" class="text-sm text-muted-foreground">{{ $t('help.auth.resetEmail') }}</p>
+      <p v-else-if="!recovery && error === 'errors.invalidCredentials'" class="text-sm text-muted-foreground">{{ $t('help.auth.signIn') }}</p>
       <Button type="submit" class="w-full" :disabled="waiting">{{ recovery ? $t('ui.sendResetLink') : $t('ui.signIn') }}</Button>
       <Button type="button" variant="ghost" class="w-full" @click="recovery = !recovery; error = ''; message = ''">{{ recovery ? $t('ui.backToSignIn') : $t('ui.forgotPassword') }}</Button>
     </form>

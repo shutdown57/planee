@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownToLine, CircleHelp, Search } from 'lucide-vue-next'
+import { ArrowDownToLine, CircleHelp, Search } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { projectPath } from '~/lib/types'
@@ -117,7 +117,11 @@ const destination = computed(() => {
   if (!user.value || !meta || !('destination' in meta)) return
   switch (meta.destination) {
     case 'settings': return '/settings'
-    case 'my-tasks': return '/my-tasks'
+    case 'my-tasks': {
+      const previous = router.options.history.state.back
+      const match = typeof previous === 'string' && /^\/w\/([a-f0-9]{32})\/my-tasks(?:[?#]|$)/.exec(previous)
+      return match && workspaces.value.some(item => item.id === match[1]) ? `/w/${match[1]}/my-tasks` : '/my-tasks'
+    }
     case 'inbox': return '/inbox'
   }
   // Dynamic project destinations are only possible from a trusted workspace/project route.

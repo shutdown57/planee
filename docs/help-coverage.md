@@ -1,27 +1,65 @@
 # Planee Help Center coverage
 
-Use this inventory when shipping a change to a user-facing route, permission, or integration. Update the linked article in English and Persian in the same change and exercise the changed procedure with the role it describes. Verify actual UI labels and expected results. A valid Planee session is required for help pages, article data, and downloads.
+Use this inventory when changing a user-facing workflow, role, control, or integration. Update the linked English and Persian procedures in the same change. Match the on-screen labels in each language and check the procedure with the role it describes, including failure or recovery behavior where it affects what the reader should do.
 
-| App surface or capability | Owning source | Help in both languages |
-| --- | --- | --- |
-| Home, workspace selection, empty access | `web/app/pages/index.vue` | [Projects and workspaces](/help/projects#workspace), [Join](/help/account#join) |
-| Sign-in, wrong credentials, forgot password | `web/app/pages/login.vue` | [Sign-in](/help/account#sign-in), [Password reset](/help/account#reset) |
-| Workspace and project invitation, existing accounts, wrong account and expired links | `web/app/pages/invite.vue` | [Join](/help/account#join) |
-| Password change through a recovery link | `web/app/pages/reset.vue` | [Password reset](/help/account#reset) |
-| Language, appearance, persistence, sign-out | `web/app/pages/settings.vue` | [Settings](/help/account#settings), [Sign-out](/help/account#sign-in) |
-| All assignments, due-date groups, task links | `web/app/pages/my-tasks.vue` | [My Tasks](/help/find-work#my-tasks), [Task links](/help/find-work#links) |
-| Notifications, older items, read status, reconnect | `web/app/pages/inbox.vue` | [Notifications](/help/inbox#read), [Reconnect](/help/inbox#reconnect) |
-| Project creation, project index, archived projects | `web/app/pages/w/[workspace]/index.vue` | [First project](/help/first-project#create), [Archive](/help/projects#archive) |
-| Workspace settings, membership, audit, ownership transfer and manager recovery, agent administration | `web/app/pages/w/[workspace]/people.vue` | [People](/help/people#manage), [Recovery](/help/people#recovery), [Agent provisioning](/help/agents#provision), [Credentials](/help/agents#credentials) |
-| Direct messages and participant access | `web/app/pages/w/[workspace]/messages.vue` | [Direct messages](/help/messages#direct), [Delivery](/help/messages#delivery) |
-| Project views, filters, project chat and People tab, settings and project lead | `web/app/pages/w/[workspace]/projects/[project].vue` | [Views and filters](/help/projects#views), [Chat](/help/messages#project-chat), [Invitations](/help/people#invite), [Lead](/help/people#lead), [Archive](/help/projects#archive) |
-| Task creation, fields, assignment, archive and restore, comments, mentions, activity and version conflict | `web/app/components/TaskSheet.vue` | [Task details](/help/tasks#details), [Discussion](/help/tasks#discussion), [Restore](/help/tasks#restore), [Conflicts](/help/tasks#conflicts) |
-| Kanban status and ordering with pointer or keyboard | `web/app/components/TaskBoard.vue` | [Board](/help/tasks#board) |
-| Inclusive dates, scales, unscheduled tasks, dependency and milestone lifecycle, calendar and conflicts | `web/app/components/ProjectGantt.client.vue` | [Dates](/help/schedule#dates), [Dependencies](/help/schedule#dependency), [Milestones](/help/schedule#milestone), [Conflicts](/help/schedule#conflicts) |
-| Active workspace navigation and task search by title or description | `web/app/layouts/default.vue` | [Workspace](/help/projects#workspace), [Search](/help/find-work#search) |
-| Workspace and project permissions, platform administration and private access | `api/internal/authz/policy.go`, `api/internal/app/platform_admin.go` | [Roles](/help/permissions#roles), [Platform Admin](/help/permissions#platform), [Missing controls](/help/permissions#missing) |
-| Agent CLI install, token profiles, connections, repository linking and task claim | `docs/agents.md`, `api/cmd/planee-agent/main.go` | [Agent tutorial](/help/agents#install), [Profile](/help/agents#configure), [First task](/help/agents#try), [Troubleshooting](/help/agents#troubleshoot) |
-| Planee skill workflow, drafting, publishing, and sample prompts | `skills/planee/SKILL.md` | [Install](/help/skill#install), [Workflow](/help/skill#workflow), [Backlog](/help/skill#backlog), [Prompts](/help/skill#examples) |
-| MCP tool catalog, bearer HTTP API, batch and retries | `api/internal/agentclient/mcp.go`, `api/openapi.json` | [Tools](/help/agent-reference#tools), [HTTP](/help/agent-reference#http), [Limits](/help/agent-reference#limits), [Retries](/help/agent-reference#retries) |
+All articles, article data, and downloads require a valid Planee session. Sign-in, invitation, and reset pages provide inline instructions for their own recovery actions.
 
-Run `npm --prefix web run test:help` for bilingual content, route and MCP inventory checks. After generating the static site, run `npm --prefix web run test:help -- --build` to verify private build output and check that the public build contains no articles, commands, or help downloads. Run the Playwright help suite against the generated app to check navigation, session failures, localization, search, and accessibility.
+## Workflow inventory
+
+| Workflow and audience | Owning source | Help in English and Persian | Verification |
+| --- | --- | --- | --- |
+| Sign in, choose a language before sign-in, recover from incorrect credentials, sign out | `web/app/pages/login.vue`, `web/app/components/SidebarAccountMenu.vue` | [Sign-in](/help/account#sign-in) | Help, Settings, Auth integration |
+| Accept workspace and project invitations, handle existing or wrong accounts, replace invalid links | `web/app/pages/invite.vue`, `api/internal/app/members.go` | [Join](/help/account#join) | Help, Workspace, Auth integration |
+| Request a reset, handle delayed mail, replace a used or expired link, choose a new password | `web/app/pages/reset.vue`, `web/app/pages/login.vue`, `api/internal/app/auth.go` | [Password reset](/help/account#reset) | Help, Auth integration |
+| Switch language and appearance, retain browser preferences | `web/app/pages/settings.vue`, `web/app/components/LanguageSwitcher.vue` | [Settings](/help/account#settings) | Settings, Localization |
+| Select a workspace or recover from empty workspace or project access | `web/app/pages/index.vue`, `web/app/layouts/default.vue`, `web/app/pages/w/[workspace]/index.vue` | [Workspace](/help/projects#workspace), [Join](/help/account#join), [Missing access](/help/permissions#missing) | Workspace, My Tasks, Platform Admin |
+| Create a project as workspace Owner or Admin and assign a practice task | `web/app/pages/w/[workspace]/index.vue`, `web/app/components/TaskSheet.vue` | [Prepare](/help/first-project#prepare), [Create](/help/first-project#create), [Assign](/help/first-project#assign), [Verify](/help/first-project#verify) | Workspace |
+| Join an existing project as a Contributor, find and update an assignment, verify activity | `web/app/components/AssignedTasksList.vue`, `web/app/components/TaskSheet.vue` | [Prepare](/help/first-task#prepare), [Find](/help/first-task#find), [Update](/help/first-task#update), [Verify](/help/first-task#verify) | Workspace |
+| Choose a project tab, apply or reset assignee, priority, and label filters, find archived tasks | `web/app/pages/w/[workspace]/projects/[project].vue` | [Views and filters](/help/projects#views), [Restore](/help/tasks#restore) | Workspace, Help, Project integration |
+| Edit a project, archive or restore it as Manager, understand read-only behavior | `web/app/pages/w/[workspace]/projects/[project].vue`, `api/internal/app/projects.go` | [Project settings and archive](/help/projects#archive) | Workspace, Project integration |
+| Find active work by age, interpret unknown age and active periods, refresh or retry | `web/app/components/AgingWorkList.vue`, `api/queries/aging.sql` | [Aging work](/help/projects#aging) | Aging work, Aging integration |
+| Create and edit tasks, dates, assignment, priority, status, labels, and archived state | `web/app/components/TaskSheet.vue` | [Task details](/help/tasks#details), [Archive and restore](/help/tasks#restore) | Workspace, Project integration |
+| Reorder or move tasks with pointer or keyboard | `web/app/components/TaskBoard.vue` | [Kanban](/help/tasks#board) | Workspace, Project integration |
+| Comment, mention teammates, inspect activity, recover from conflicting edits | `web/app/components/TaskSheet.vue` | [Comments and activity](/help/tasks#discussion), [Conflicting edits](/help/tasks#conflicts) | Workspace, Help, Project integration |
+| Review workspace and account-wide assignments, date groups, missing assignments, and task drawer | `web/app/pages/my-tasks.vue`, `web/app/pages/w/[workspace]/my-tasks.vue`, `web/app/components/AssignedTasksList.vue` | [My Tasks](/help/find-work#my-tasks), [Task links](/help/find-work#links) | My Tasks, Workspace |
+| Search accessible tasks by title or description and share a task link | `web/app/layouts/default.vue`, `api/queries/projects.sql` | [Search](/help/find-work#search), [Share a task](/help/find-work#links) | Help, Workspace, Project integration |
+| Schedule inclusive calendar dates, change scales, find unscheduled tasks, use both calendars | `web/app/components/ProjectGantt.client.vue`, `web/app/components/CalendarDateInput.vue` | [Schedule dates](/help/schedule#dates) | Workspace, Localization |
+| Add and remove dependencies, create and edit milestones, diagnose and resolve scheduling conflicts | `web/app/components/ProjectGantt.client.vue`, `api/internal/app/projects.go` | [Dependencies](/help/schedule#dependency), [Milestones](/help/schedule#milestone), [Schedule conflicts](/help/schedule#conflicts) | Workspace, Localization, Project integration |
+| Use project chat and direct messages, read history, recover failed delivery and lost access | `web/app/pages/w/[workspace]/messages.vue`, `web/app/components/ChatThread.vue` | [Project chat](/help/messages#project-chat), [Direct messages](/help/messages#direct), [Delivery](/help/messages#delivery) | Workspace, Project integration |
+| Open and mark notifications read, load older items, refresh after disconnect | `web/app/pages/inbox.vue`, `api/internal/app/realtime.go` | [Notifications](/help/inbox#read), [Live update recovery](/help/inbox#reconnect) | Workspace, Redesign, Project integration |
+| Invite workspace and project members, resend and revoke invitations, change roles, remove access, inspect audit history | `web/app/components/MembershipPanel.vue`, `api/internal/app/members.go` | [Invite](/help/people#invite), [Membership and audit](/help/people#manage), [Roles](/help/permissions#roles) | Workspace, Project integration |
+| Rename a workspace, transfer ownership, recover a project without a Manager | `web/app/pages/w/[workspace]/people.vue`, `api/internal/app/members.go` | [Workspace settings](/help/people#workspace-settings), [Ownership and manager recovery](/help/people#recovery) | Project integration, Platform Admin |
+| Assign, clear, or claim a project lead and understand the distinction from access | `web/app/pages/w/[workspace]/projects/[project].vue`, `api/internal/app/agent_admin.go`, `api/internal/app/agent_routes.go` | [Project lead](/help/people#lead), [Role limits](/help/permissions#roles) | Agents, Agent integration |
+| Grant and revoke Platform Admin from the host and diagnose permission boundaries | `api/cmd/planee/main.go`, `api/internal/authz/policy.go`, `api/internal/app/platform_admin.go` | [Role reference](/help/permissions#roles), [Platform Admin](/help/permissions#platform), [Missing controls](/help/permissions#missing) | Platform Admin |
+| Provision agents, change project-creation permission, grant project access, issue, rotate, revoke, or replace tokens | `web/app/components/WorkspaceAgents.vue`, `api/internal/app/agent_admin.go` | [Provisioning](/help/agents#provision), [Tokens](/help/agents#credentials) | Agents, Agent integration |
+| Install the CLI and register MCP in Codex or Claude Code, configure profiles, link repositories, try a task, diagnose access | `docs/agents.md`, `api/cmd/planee-agent/main.go` | [Install](/help/agents#install), [Configure](/help/agents#configure), [Connect](/help/agents#connect), [Link](/help/agents#link), [First task](/help/agents#try), [Troubleshoot](/help/agents#troubleshoot) | Help, Agent integration |
+| Install or update the Planee skill, claim and report work, draft and publish a backlog | `skills/planee/SKILL.md` | [Install](/help/skill#install), [Workflow](/help/skill#workflow), [Backlog](/help/skill#backlog), [Prompts](/help/skill#examples) | Help, Agent integration |
+| Look up MCP tools, direct HTTP requests, batch and version limits, and safe retries | `api/internal/agentclient/mcp.go`, `api/openapi.json` | [MCP tools](/help/agent-reference#tools), [HTTP](/help/agent-reference#http), [Limits](/help/agent-reference#limits), [Retries](/help/agent-reference#retries) | Help, Agent integration |
+| Browse Help, search and switch language, follow screen links, download reference files | `web/app/pages/help/[[topic]].vue` | Help Center entry point | Help |
+
+## OpenAPI operations
+
+The OpenAPI download supplies exact methods, schemas, limits, and errors. Group each operation under the Help procedure that explains its user-visible behavior. Operation IDs below are checked against the downloadable contract.
+
+| Help | Operation IDs |
+| --- | --- |
+| [Sign-in](/help/account#sign-in) and [password reset](/help/account#reset) | `login` `logout` `me` `forgot` `reset` |
+| [Accept an invitation](/help/account#join) | `inviteInfo` `acceptInvite` |
+| [Workspaces and projects](/help/projects#workspace) and [project settings](/help/projects#archive) | `workspaces` `projects` `createProject` `project` `updateProject` |
+| [My Tasks](/help/find-work#my-tasks), [search](/help/find-work#search), and [aging](/help/projects#aging) | `myTasks` `workspaceMyTasks` `search` `agingWork` |
+| [Tasks](/help/tasks#details), [Kanban](/help/tasks#board), and [comments](/help/tasks#discussion) | `tasks` `createTask` `task` `updateTask` `moveTask` `addComment` |
+| [Dependencies](/help/schedule#dependency) and [milestones](/help/schedule#milestone) | `addDependency` `removeDependency` `createMilestone` `updateMilestone` `removeMilestone` |
+| [Notifications](/help/inbox#read), [reconnect](/help/inbox#reconnect), and [messages](/help/messages#direct) | `notifications` `readNotification` `events` `chatSocket` `conversations` `directChat` `history` `readChat` |
+| [Invitations](/help/people#invite) | `listInvitations` `invite` `resendInvite` `revokeInvite` `p_listInvitations` `p_invite` `p_resendInvite` `p_revokeInvite` |
+| [Membership and audit](/help/people#manage) | `workspacePeople` `updateWorkspaceMember` `removeWorkspaceMember` `workspaceAudit` `projectPeople` `updateProjectMember` `removeProjectMember` `projectAudit` |
+| [Workspace settings](/help/people#workspace-settings), [recovery](/help/people#recovery), and [lead](/help/people#lead) | `updateWorkspace` `transferWorkspace` `recoveryProjects` `recoverProject` `setProjectLead` |
+| [Agent provisioning](/help/agents#provision) and [tokens](/help/agents#credentials) | `workspaceAgents` `createAgent` `updateAgent` `issueAgentToken` `revokeAgentToken` `availableProjectAgents` `grantProjectAgent` |
+| [Agent HTTP API](/help/agent-reference#http) | `agentMe` `agentProjects` `agentCreateProject` `agentProject` `agentClaimProject` `agentTasks` `agentBatchCreate` `agentTask` `agentClaimTask` `agentTaskStatus` |
+
+## Verification
+
+- **Browser evidence** lives in `web/tests/help.spec.ts`, `web/tests/workspace.spec.ts`, `web/tests/aging.spec.ts`, `web/tests/my-tasks.spec.ts`, `web/tests/settings.spec.ts`, `web/tests/localization.spec.ts`, `web/tests/redesign.spec.ts`, and `web/tests/agents.spec.ts`.
+- **Integration evidence** lives in `api/internal/app/integration_test.go`, `api/internal/app/aging_test.go`, `api/internal/app/aging_migration_test.go`, `api/internal/app/my_tasks_test.go`, `api/internal/app/platform_admin_test.go`, and `api/internal/app/agents_test.go`. Review the translated procedure and exercise the changed actions and recovery states even when existing tests cover only part of the workflow.
+- **Agent contract evidence** includes the built stdio workflow in `api/internal/app/agent_stdio_test.go` and schema checks in `api/internal/agentapi/contract_test.go`. The [agent setup and verification guide](agents.md) lists the client skill scenarios.
+- Run `npm --prefix web run test:help` for bilingual structure, internal links, screen links, routes, and integration inventory checks. Run `make verify` for generated output, private downloads, role workflows, and browser accessibility in the isolated stack.
+- Use task-focused, numbered instructions, role prerequisites, and a result the reader can verify. Keep onboarding exercises, support procedures, and lookup material easy to find. [Diátaxis](https://diataxis.fr/), [Google’s procedure guidelines](https://developers.google.com/style/procedures), [W3C WCAG 2.2](https://www.w3.org/TR/WCAG22/), [GitLab documentation workflow](https://docs.gitlab.com/development/documentation/workflow/)

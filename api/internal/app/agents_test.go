@@ -58,7 +58,7 @@ func TestAgentWorkflow(t *testing.T) {
 	invoke(t, server, owner, "POST", workspacePath+"/transfer", map[string]any{"user_id": codexID}, 422, nil)
 	invoke(t, server, owner, "GET", "/agent/me", nil, 401, nil)
 
-	agent := func(token, method, path, key string, body any, code int, out any) {
+	agent := func(operation, token, method, path, key string, body any, code int, out any) {
 		t.Helper()
 		res, payload, err := agentRequest(server, token, method, "/agent"+path, key, body)
 		if err != nil {
@@ -67,58 +67,59 @@ func TestAgentWorkflow(t *testing.T) {
 		if res != code {
 			t.Fatalf("%s %s got %d, want %d: %s", method, path, res, code, payload)
 		}
+		validateAgentResponse(t, operation, code, payload)
 		if out != nil {
 			if err := json.Unmarshal(payload, out); err != nil {
 				t.Fatalf("decode response %s: %v", payload, err)
 			}
 		}
 	}
-	agent(claude, "GET", "/me", "", nil, 200, nil)
-	agent(claude, "GET", otherWorkspace+"/projects", "", nil, 404, nil)
-	agent(claude, "POST", workspacePath+"/projects", "claude-create", map[string]string{"name": "Forbidden"}, 403, nil)
+	agent("agentMe", claude, "GET", "/me", "", nil, 200, nil)
+	agent("agentProjects", claude, "GET", otherWorkspace+"/projects", "", nil, 404, nil)
+	agent("agentCreateProject", claude, "POST", workspacePath+"/projects", "claude-create", map[string]string{"name": "Forbidden"}, 403, nil)
 	var private struct{ ID string }
 	invoke(t, server, owner, "POST", workspacePath+"/projects", map[string]string{"name": "Private"}, 201, &private)
-	agent(codex, "GET", workspacePath+"/projects/"+private.ID, "", nil, 404, nil)
+	agent("agentProject", codex, "GET", workspacePath+"/projects/"+private.ID, "", nil, 404, nil)
 
 	var project, replay struct{ ID, URL string }
 	proposal := map[string]string{"name": "Agent project"}
-	agent(codex, "POST", workspacePath+"/projects", "project-1", proposal, 201, &project)
-	agent(codex, "POST", workspacePath+"/projects", "project-1", proposal, 201, &replay)
+	agent("agentCreateProject", codex, "POST", workspacePath+"/projects", "project-1", proposal, 201, &project)
+	agent("agentCreateProject", codex, "POST", workspacePath+"/projects", "project-1", proposal, 201, &replay)
 	if project != replay || !strings.Contains(project.URL, project.ID) {
 		t.Fatalf("creation replay differs: %+v / %+v", project, replay)
 	}
-	agent(codex, "POST", workspacePath+"/projects", "project-1", map[string]string{"name": "Different"}, 409, nil)
+	agent("agentCreateProject", codex, "POST", workspacePath+"/projects", "project-1", map[string]string{"name": "Different"}, 409, nil)
 	projectPath := workspacePath + "/projects/" + project.ID
 	invoke(t, server, owner, "GET", projectPath, nil, 200, nil)
-	agent(claude, "GET", projectPath, "", nil, 404, nil)
+	agent("agentProject", claude, "GET", projectPath, "", nil, 404, nil)
 	var available []struct{ ID string }
 	invoke(t, server, owner, "GET", projectPath+"/agents", nil, 200, &available)
 	if len(available) != 1 || available[0].ID != claudeID {
 		t.Fatalf("available agents: %+v", available)
 	}
 	invoke(t, server, owner, "POST", projectPath+"/agents/"+claudeID, map[string]string{"role": "manager"}, 204, nil)
-	agent(codex, "POST", projectPath+"/claim", "", nil, 200, nil)
-	agent(codex, "POST", projectPath+"/claim", "", nil, 200, nil)
-	agent(claude, "POST", projectPath+"/claim", "", nil, 409, nil)
+	agent("agentClaimProject", codex, "POST", projectPath+"/claim", "", nil, 200, nil)
+	agent("agentClaimProject", codex, "POST", projectPath+"/claim", "", nil, 200, nil)
+	agent("agentClaimProject", claude, "POST", projectPath+"/claim", "", nil, 409, nil)
 
 	batch := json.RawMessage(`{"tasks":[{"ref":"draft","title":"Draft database changes","description":"Acceptance criteria: migration runs from v2"},{"ref":"verify","title":"Verify integration","finish_date":"2026-12-21"}],"dependencies":[{"predecessor":{"ref":"draft"},"successor":{"ref":"verify"}}]}`)
 	var receipt, duplicate backlogReceipt
-	agent(codex, "POST", projectPath+"/tasks/batch", "batch-1", batch, 201, &receipt)
-	agent(codex, "POST", projectPath+"/tasks/batch", "batch-1", batch, 201, &duplicate)
+	agent("agentBatchCreate", codex, "POST", projectPath+"/tasks/batch", "batch-1", batch, 201, &receipt)
+	agent("agentBatchCreate", codex, "POST", projectPath+"/tasks/batch", "batch-1", batch, 201, &duplicate)
 	if len(receipt.Tasks) != 2 || len(duplicate.Tasks) != 2 || duplicate.Tasks[0] != receipt.Tasks[0] {
 		t.Fatalf("batch replay differs: %+v / %+v", receipt, duplicate)
 	}
 	badBatch := json.RawMessage(`{"tasks":[{"ref":"one","title":"Must roll back"},{"ref":"two","title":"Also rolled back"}],"dependencies":[{"predecessor":{"ref":"one"},"successor":{"ref":"two"}},{"predecessor":{"ref":"two"},"successor":{"ref":"one"}}]}`)
-	agent(codex, "POST", projectPath+"/tasks/batch", "bad-batch", badBatch, 422, nil)
+	agent("agentBatchCreate", codex, "POST", projectPath+"/tasks/batch", "bad-batch", badBatch, 422, nil)
 	var page struct {
 		Items []struct{ ID string }
 		Next  string `json:"next_after"`
 	}
-	agent(claude, "GET", projectPath+"/tasks?limit=1", "", nil, 200, &page)
+	agent("agentTasks", claude, "GET", projectPath+"/tasks?limit=1", "", nil, 200, &page)
 	if len(page.Items) != 1 || page.Next != page.Items[0].ID {
 		t.Fatalf("first page: %+v", page)
 	}
-	agent(claude, "GET", projectPath+"/tasks?limit=1&after="+page.Next, "", nil, 200, &page)
+	agent("agentTasks", claude, "GET", projectPath+"/tasks?limit=1&after="+page.Next, "", nil, 200, &page)
 	if len(page.Items) != 1 || page.Next != "" {
 		t.Fatalf("final page should contain the second task only: %+v", page)
 	}
@@ -144,24 +145,51 @@ func TestAgentWorkflow(t *testing.T) {
 			Body  string
 		}
 	}
-	agent(codex, "GET", task, "", nil, 200, &record)
+	agent("agentTask", codex, "GET", task, "", nil, 200, &record)
 	winner, loser, winnerName := codex, claude, "Codex"
 	if record.Task.Assignee == claudeID {
 		winner, loser, winnerName = claude, codex, "Claude"
 	}
-	agent(winner, "POST", task+"/claim", "", nil, 200, nil)
+	agent("agentClaimTask", winner, "POST", task+"/claim", "", nil, 200, nil)
 	update := map[string]any{"version": record.Task.Version, "status": "progress", "note": "Started integration work."}
-	agent(loser, "PATCH", task+"/status", "", update, 403, nil)
-	agent(winner, "PATCH", task+"/status", "", update, 200, nil)
-	agent(winner, "PATCH", task+"/status", "", update, 409, nil)
-	agent(winner, "GET", task, "", nil, 200, &record)
+	agent("agentTaskStatus", loser, "PATCH", task+"/status", "", update, 403, nil)
+	agent("agentTaskStatus", winner, "PATCH", task+"/status", "", update, 200, nil)
+	agent("agentTaskStatus", winner, "PATCH", task+"/status", "", update, 409, nil)
+	agent("agentTask", winner, "GET", task, "", nil, 200, &record)
 	if record.Entries[0].Actor != winnerName || record.Entries[0].Body != update["note"] || len(record.Entries) != 4 {
 		t.Fatalf("expected attributed note and one entry per change: %+v", record.Entries)
 	}
+	var aging agingWorkResponse
+	invoke(t, server, owner, "GET", projectPath+"/aging-work", nil, 200, &aging)
+	if len(aging.Tasks) != 1 || aging.Tasks[0].ID != receipt.Tasks[0].ID || !aging.Tasks[0].StartedAt.Valid {
+		t.Fatalf("expected agent work to appear in aging view: %+v", aging.Tasks)
+	}
+	var created, changed, attributed int
+	err = service.pool.QueryRow(t.Context(), `
+		SELECT count(*) FILTER (WHERE kind = 'created'),
+			count(*) FILTER (WHERE kind = 'changed'),
+			count(*) FILTER (WHERE kind = 'changed' AND actor_id = $2 AND previous_status = 'todo' AND status = 'progress')
+		FROM task_status_history WHERE project_id = $1`, project.ID, record.Task.Assignee).
+		Scan(&created, &changed, &attributed)
+	if err != nil || created != 2 || changed != 1 || attributed != 1 {
+		t.Fatalf("unexpected history after batch retries, claims, and status changes: %d created, %d changed, %d attributed, %v",
+			created, changed, attributed, err)
+	}
+	_, err = service.pool.Exec(t.Context(), `
+		INSERT INTO task_entries (task_id, actor_id, kind, body)
+		SELECT $1, $2, 'comment', 'Older activity fixture' FROM generate_series(1, 101)
+	`, receipt.Tasks[0].ID, record.Task.Assignee)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent("agentTask", winner, "GET", task, "", nil, 200, &record)
+	if len(record.Entries) != 100 {
+		t.Fatalf("task detail should return the latest 100 entries, got %d", len(record.Entries))
+	}
 	var rotated struct{ Token string }
 	invoke(t, server, owner, "POST", workspacePath+"/agents/"+codexID+"/token", nil, 201, &rotated)
-	agent(codex, "GET", "/me", "", nil, 401, nil)
-	agent(rotated.Token, "GET", "/me", "", nil, 200, nil)
+	agent("agentMe", codex, "GET", "/me", "", nil, 401, nil)
+	agent("agentMe", rotated.Token, "GET", "/me", "", nil, 200, nil)
 	invoke(t, server, owner, "DELETE", projectPath+"/people/"+codexID, nil, 204, nil)
 	var fresh struct {
 		LeadID *string `json:"lead_id"`
@@ -170,14 +198,18 @@ func TestAgentWorkflow(t *testing.T) {
 	if fresh.LeadID != nil {
 		t.Fatal("removed project member retained the project lead")
 	}
-	agent(rotated.Token, "GET", projectPath, "", nil, 404, nil)
+	agent("agentProject", rotated.Token, "GET", projectPath, "", nil, 404, nil)
 	invoke(t, server, owner, "DELETE", workspacePath+"/agents/"+codexID+"/token", nil, 204, nil)
-	agent(rotated.Token, "GET", "/me", "", nil, 401, nil)
+	agent("agentMe", rotated.Token, "GET", "/me", "", nil, 401, nil)
 
 	got, _, err := agentRequest(server, claude, "GET", "/auth/me", "", nil)
 	if err != nil || got != 401 {
 		t.Fatalf("agent token accessible to human route: %d %v", got, err)
 	}
+	if _, err := service.pool.Exec(t.Context(), "UPDATE agents SET expires_at = now() - interval '1 hour' WHERE user_id = $1", claudeID); err != nil {
+		t.Fatal(err)
+	}
+	agent("agentMe", claude, "GET", "/me", "", nil, 401, nil)
 }
 
 func agentRequest(server *fiber.App, token, method, path, key string, body any) (int, []byte, error) {

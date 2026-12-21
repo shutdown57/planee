@@ -28,9 +28,24 @@ export interface Task {
   version: number
   archived: boolean
 }
+export interface AssignedTask extends Task {
+  project_name: string
+  workspace_id: string
+  workspace_name: string
+}
 export interface Dependency { predecessor_id: string; successor_id: string }
 export interface Milestone { id: string; title: string; date: string }
 export interface ProjectTasks { tasks: Task[]; dependencies: Dependency[]; milestones: Milestone[] }
+export interface AgingWork {
+  as_of: string
+  tasks: {
+    id: string
+    title: string
+    status: 'progress' | 'blocked'
+    assignee_id: string | null
+    started_at: string | null
+  }[]
+}
 export interface TaskEntry { id: number; actor_name: string; kind: 'activity' | 'comment'; body: string; created_at: string }
 export interface Notification {
   sequence: number

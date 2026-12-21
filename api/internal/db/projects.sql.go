@@ -525,34 +525,43 @@ func (q *Queries) MoveTask(ctx context.Context, arg MoveTaskParams) (Task, error
 }
 
 const myTasks = `-- name: MyTasks :many
-SELECT t.id, t.project_id, t.created_by, t.title, t.description, t.status, t.priority, t.assignee_id, t.labels, t.start_date, t.finish_date, t.rank, t.version, t.archived, t.updated_at, p.name AS project_name, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id
-JOIN project_members m ON m.project_id = p.id AND m.user_id = t.assignee_id
+SELECT t.id, t.project_id, t.created_by, t.title, t.description, t.status, t.priority, t.assignee_id, t.labels, t.start_date, t.finish_date, t.rank, t.version, t.archived, t.updated_at, p.name AS project_name, p.workspace_id, w.name AS workspace_name
+FROM tasks t JOIN projects p ON p.id = t.project_id
+JOIN workspaces w ON w.id = p.workspace_id
+JOIN project_members m ON m.project_id = p.id AND m.workspace_id = p.workspace_id AND m.user_id = t.assignee_id
 WHERE t.assignee_id = $1 AND NOT t.archived AND NOT p.archived
+AND ($2::text IS NULL OR p.workspace_id = $2::text)
 ORDER BY t.finish_date NULLS LAST, t.id
 `
 
-type MyTasksRow struct {
-	ID          string             `json:"id"`
-	ProjectID   string             `json:"project_id"`
-	CreatedBy   string             `json:"created_by"`
-	Title       string             `json:"title"`
-	Description string             `json:"description"`
-	Status      string             `json:"status"`
-	Priority    string             `json:"priority"`
-	AssigneeID  *string            `json:"assignee_id"`
-	Labels      []string           `json:"labels"`
-	StartDate   pgtype.Date        `json:"start_date"`
-	FinishDate  pgtype.Date        `json:"finish_date"`
-	Rank        int64              `json:"rank"`
-	Version     int32              `json:"version"`
-	Archived    bool               `json:"archived"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	ProjectName string             `json:"project_name"`
-	WorkspaceID string             `json:"workspace_id"`
+type MyTasksParams struct {
+	AssigneeID  *string `json:"assignee_id"`
+	WorkspaceID *string `json:"workspace_id"`
 }
 
-func (q *Queries) MyTasks(ctx context.Context, assigneeID *string) ([]MyTasksRow, error) {
-	rows, err := q.db.Query(ctx, myTasks, assigneeID)
+type MyTasksRow struct {
+	ID            string             `json:"id"`
+	ProjectID     string             `json:"project_id"`
+	CreatedBy     string             `json:"created_by"`
+	Title         string             `json:"title"`
+	Description   string             `json:"description"`
+	Status        string             `json:"status"`
+	Priority      string             `json:"priority"`
+	AssigneeID    *string            `json:"assignee_id"`
+	Labels        []string           `json:"labels"`
+	StartDate     pgtype.Date        `json:"start_date"`
+	FinishDate    pgtype.Date        `json:"finish_date"`
+	Rank          int64              `json:"rank"`
+	Version       int32              `json:"version"`
+	Archived      bool               `json:"archived"`
+	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	ProjectName   string             `json:"project_name"`
+	WorkspaceID   string             `json:"workspace_id"`
+	WorkspaceName string             `json:"workspace_name"`
+}
+
+func (q *Queries) MyTasks(ctx context.Context, arg MyTasksParams) ([]MyTasksRow, error) {
+	rows, err := q.db.Query(ctx, myTasks, arg.AssigneeID, arg.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -578,6 +587,7 @@ func (q *Queries) MyTasks(ctx context.Context, assigneeID *string) ([]MyTasksRow
 			&i.UpdatedAt,
 			&i.ProjectName,
 			&i.WorkspaceID,
+			&i.WorkspaceName,
 		); err != nil {
 			return nil, err
 		}

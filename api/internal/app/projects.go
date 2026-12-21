@@ -112,7 +112,18 @@ func (a *App) updateProject(c fiber.Ctx) error {
 }
 
 func (a *App) myTasks(c fiber.Ctx) error {
-	items, err := a.q.MyTasks(c.Context(), ptr(actor(c).ID))
+	return a.assignedTasks(c, nil)
+}
+
+func (a *App) workspaceMyTasks(c fiber.Ctx) error {
+	if _, err := a.require(c, "read"); err != nil {
+		return err
+	}
+	return a.assignedTasks(c, ptr(workspace(c)))
+}
+
+func (a *App) assignedTasks(c fiber.Ctx, wid *string) error {
+	items, err := a.q.MyTasks(c.Context(), db.MyTasksParams{AssigneeID: ptr(actor(c).ID), WorkspaceID: wid})
 	if err != nil {
 		return err
 	}
@@ -260,6 +271,12 @@ func (a *App) insertTask(ctx context.Context, q *db.Queries, c fiber.Ctx, p db.P
 	if err != nil {
 		return task, err
 	}
+	if err := q.RecordTaskStatus(ctx, db.RecordTaskStatusParams{
+		ProjectID: p.ID, TaskID: task.ID, ActorID: ptr(actor(c).ID),
+		Kind: "created", Status: task.Status, Archived: task.Archived,
+	}); err != nil {
+		return task, err
+	}
 	if err := a.entry(ctx, q, c, task.ID, "activity", "Created the task"); err != nil {
 		return task, err
 	}
@@ -372,6 +389,15 @@ func (a *App) moveTask(c fiber.Ctx) error {
 }
 
 func (a *App) recordTaskChange(ctx context.Context, q *db.Queries, c fiber.Ctx, p db.Project, old, task db.Task) error {
+	if old.Status != task.Status || old.Archived != task.Archived {
+		if err := q.RecordTaskStatus(ctx, db.RecordTaskStatusParams{
+			ProjectID: p.ID, TaskID: task.ID, ActorID: ptr(actor(c).ID), Kind: "changed",
+			PreviousStatus: &old.Status, Status: task.Status,
+			PreviousArchived: &old.Archived, Archived: task.Archived,
+		}); err != nil {
+			return err
+		}
+	}
 	changes := []string{}
 	assignment := !sameAssignee(old.AssigneeID, task.AssigneeID)
 	if assignment {

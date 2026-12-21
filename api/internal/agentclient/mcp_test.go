@@ -30,16 +30,18 @@ func TestMCPToolsAndGitWorktreeBinding(t *testing.T) {
 		projectPath := "/api/v1/agent/workspaces/" + workspace + "/projects"
 		switch {
 		case r.URL.Path == "/api/v1/agent/me":
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": task, "name": "MCP test", "workspace_id": workspace})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": task, "name": "MCP test", "workspace_id": workspace, "workspace_name": "Delivery", "create_projects": true})
 		case r.Method == "GET" && r.URL.Path == projectPath+"/"+project:
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": project, "workspace_id": workspace, "name": "Linked project"})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": project, "workspace_id": workspace, "name": "Linked project", "description": "", "archived": false, "lead_id": nil, "role": "manager",
+			})
 		case r.Method == "POST" && r.URL.Path == projectPath:
 			var input map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&input)
 			if input["name"] != "Roadmap" || r.Header.Get("Idempotency-Key") != "create-test" {
 				t.Error("MCP project creation did not forward typed fields and request key")
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": project, "url": origin + "/w/" + workspace + "/projects/" + project})
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": project, "workspace_id": workspace, "url": origin + "/w/" + workspace + "/projects/" + project})
 		case r.Method == "POST" && r.URL.Path == projectPath+"/"+project+"/tasks/batch":
 			var input map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&input)
@@ -47,14 +49,21 @@ func TestMCPToolsAndGitWorktreeBinding(t *testing.T) {
 			if !ok || len(tasks) != 1 || r.Header.Get("Idempotency-Key") != "import-test" {
 				t.Error("MCP backlog did not forward tasks and request key")
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"tasks": []map[string]string{{"ref": "first", "id": task}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"tasks": []map[string]string{
+				{"ref": "first", "id": task, "url": origin + "/w/" + workspace + "/projects/" + project + "?task=" + task},
+			}})
 		case r.Method == "PATCH" && r.URL.Path == projectPath+"/"+project+"/tasks/"+task+"/status":
 			var input map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&input)
 			if input["version"] != float64(2) || input["status"] != "progress" || input["note"] != "Started work" {
 				t.Error("MCP status change did not forward status, version and note")
 			}
-			_ = json.NewEncoder(w).Encode(map[string]string{"id": task, "status": "progress"})
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id": task, "project_id": project, "created_by": task, "title": "First", "description": "",
+				"status": "progress", "priority": "none", "assignee_id": task, "labels": []string{},
+				"start_date": nil, "finish_date": nil, "rank": json.Number("9007199254740993"), "version": 3, "archived": false,
+				"updated_at": "2026-12-21T12:00:00Z",
+			})
 		default:
 			http.NotFound(w, r)
 		}
@@ -115,9 +124,12 @@ func TestMCPToolsAndGitWorktreeBinding(t *testing.T) {
 	call("publish_backlog", map[string]any{
 		"project_id": project, "request_key": "import-test", "tasks": []map[string]string{{"ref": "first", "title": "First"}},
 	})
-	call("update_task_status", map[string]any{
+	status := call("update_task_status", map[string]any{
 		"project_id": project, "task_id": task, "version": 2, "status": "progress", "note": "Started work",
 	})
+	if status["rank"] != json.Number("9007199254740993") {
+		t.Fatalf("task rank lost JSON integer precision: %v", status["rank"])
+	}
 	if _, err := store.currentProject(t.Context(), client, t.TempDir()); err == nil {
 		t.Fatal("an unlinked directory resolved to a project")
 	}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, MessageSquare, RotateCcw } from 'lucide-vue-next'
+import { ArrowUp, MessageSquare, RotateCcw } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Card } from '~/components/ui/card'
 import { Bubble, BubbleContent } from '~/components/ui/bubble'

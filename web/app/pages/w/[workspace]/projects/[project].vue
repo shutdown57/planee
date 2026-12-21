@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Card } from '~/components/ui/card'
 import { Field, FieldLabel } from '~/components/ui/field'
-import { Archive, ChartGantt, LayoutGrid, List, MessageSquare, Plus, Users } from 'lucide-vue-next'
+import { Archive, ChartGantt, Clock, LayoutGrid, List, MessageSquare, Plus, Users } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
@@ -22,6 +22,7 @@ const people = ref<Person[]>([])
 const lead = computed(() => people.value.find(person => person.id === project.value?.lead_id))
 const leadBusy = ref(false)
 const model = ref<ProjectTasks>({tasks:[], dependencies:[], milestones:[]})
+const agingRevision = ref(0)
 const loading = ref(true)
 const failure = ref('')
 const error = ref('')
@@ -33,13 +34,17 @@ const showArchived = ref(false)
 const creating = ref(false)
 const creationStatus = ref<Task['status']>('todo')
 const editId = computed(() => typeof route.query.task === 'string' ? route.query.task : undefined)
-const activeView = computed(() => ['gantt','list','chat','people'].includes(String(route.query.view)) ? String(route.query.view) : 'board')
+const activeView = computed(() => {
+  const view = route.query.view
+  return view === 'gantt' || view === 'list' || view === 'aging' || view === 'chat' || view === 'people' ? view : 'board'
+})
+const boundedView = computed(() => activeView.value === 'board' || activeView.value === 'gantt' || activeView.value === 'list')
 const helpTopic = computed(() => ({
-  gantt: 'schedule', chat: 'messages', people: 'people', list: 'tasks', board: 'tasks',
-} as const)[activeView.value as 'gantt' | 'chat' | 'people' | 'list' | 'board'])
+  gantt: 'schedule', chat: 'messages', people: 'people', list: 'tasks', board: 'tasks', aging: 'projects',
+} as const)[activeView.value])
 const helpSection = computed(() => ({
-  gantt: 'dates', chat: 'project-chat', people: 'invite', list: 'details', board: 'board',
-} as const)[activeView.value as 'gantt' | 'chat' | 'people' | 'list' | 'board'])
+  gantt: 'dates', chat: 'project-chat', people: 'invite', list: 'details', board: 'board', aging: 'aging',
+} as const)[activeView.value])
 const chatId = ref('')
 const chatStatus = ref<'loading' | 'ready' | 'unavailable' | 'failed'>('loading')
 const chatError = ref('')
@@ -107,6 +112,7 @@ watch(() => notifications.value[0], (item) => {
 })
 
 async function refresh() {
+  if (activeView.value === 'aging') agingRevision.value++
   try { model.value = await api<ProjectTasks>(base.value + '/tasks') }
   catch (e) { error.value = errorKey(e) }
 }
@@ -174,7 +180,7 @@ async function saveSettings(archived = settings.archived) {
 </script>
 
 <template>
-  <div class="page-content project-page">
+  <div class="page-content project-page" :data-bounded="boundedView ? '' : undefined">
     <p v-if="loading" class="loading-panel" role="status">{{ $t('ui.loadingProject') }}</p>
     <FeedbackAlert v-else-if="failure">{{ $t(failure, $t('errors.generic')) }}</FeedbackAlert>
     <template v-else-if="project">
@@ -182,18 +188,19 @@ async function saveSettings(archived = settings.archived) {
         <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 class="page-title break-words"><bdi>{{ project.name }}</bdi></h1><Badge v-if="project.archived" variant="secondary">{{ $t('ui.archived') }}</Badge></div><p v-if="project.description" class="page-subtitle whitespace-pre-wrap"><bdi>{{ project.description }}</bdi></p><p v-if="lead" class="page-subtitle">{{ $t('agents.projectLead') }} · <bdi>{{ lead.name }}</bdi></p></div>
         <Button v-if="!readonly" class="primary-action" @click="create()"><Plus :size="17" aria-hidden="true" /> {{ $t('ui.newTask') }}</Button>
       </div>
-      <Tabs :model-value="activeView" class="mb-5" @update:model-value="changeView">
+      <Tabs :model-value="activeView" :class="boundedView ? 'project-tabs gap-3' : 'mb-5'" @update:model-value="changeView">
         <div class="project-viewbar">
           <TabsList class="h-auto w-fit max-w-full flex-wrap justify-start">
           <TabsTrigger value="board"><LayoutGrid :size="15" aria-hidden="true" /> {{ $t('ui.kanban') }}</TabsTrigger>
           <TabsTrigger value="gantt"><ChartGantt :size="15" aria-hidden="true" /> {{ $t('ui.gantt') }}</TabsTrigger>
           <TabsTrigger value="list"><List :size="15" aria-hidden="true" /> {{ $t('ui.list') }}</TabsTrigger>
+          <TabsTrigger value="aging"><Clock :size="15" aria-hidden="true" /> {{ $t('ui.agingWork') }}</TabsTrigger>
           <TabsTrigger value="chat"><MessageSquare :size="15" aria-hidden="true" /> {{ $t('ui.chat') }}</TabsTrigger>
           <TabsTrigger value="people"><Users :size="15" aria-hidden="true" /> {{ $t('ui.people') }}</TabsTrigger>
           </TabsList>
-          <ContextHelp :topic="helpTopic" :section="helpSection" />
+          <ContextHelp class="project-context-help" :topic="helpTopic" :section="helpSection" />
         </div>
-        <TabsContent :value="activeView" class="mt-3">
+        <TabsContent :value="activeView" :class="boundedView ? 'project-tab-content' : 'mt-3'">
       <FeedbackAlert v-if="error" class="mb-4">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
       <div v-if="activeView === 'board' || activeView === 'list'" class="project-filters">
         <Select v-model="assignee"><SelectTrigger :aria-label="$t('ui.filterByAssignee')" class="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allAssignees') }}</SelectItem><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent></Select>
@@ -203,11 +210,12 @@ async function saveSettings(archived = settings.archived) {
       </div>
       <TaskBoard v-if="activeView === 'board'" :tasks="visible.filter(t => !t.archived)" :people="people" :readonly="readonly" @edit="edit" @create="create" @move="move" />
       <LazyProjectGantt v-else-if="activeView === 'gantt'" :tasks="model.tasks" :dependencies="model.dependencies" :milestones="model.milestones" :base="base" :readonly="readonly" @edit="edit" @patch-dates="patchDates" @changed="refresh" />
-      <section v-else-if="activeView === 'list'" :aria-label="$t('ui.projectTasks')">
+      <AgingWorkList v-else-if="activeView === 'aging'" :base="base" :people="people" :revision="agingRevision" @open="edit" />
+      <section v-else-if="activeView === 'list'" class="project-task-list" :aria-label="$t('ui.projectTasks')">
         <EmptyState v-if="!visible.length" :title="$t(showArchived ? 'ui.noArchivedTasks' : 'ui.noMatchingTasks')"><template #icon><List /></template></EmptyState>
-        <Card as="ul" v-else class="divide-y block gap-0 py-0 shadow-none">
+        <Card as="ul" v-else class="project-scroll min-h-0 flex-1 divide-y block gap-0 overflow-y-auto py-0 shadow-none" tabindex="0" :aria-label="$t('ui.projectTasks')">
           <li v-for="task in visible" :key="task.id" class="flex flex-wrap items-center gap-2 px-4 py-3">
-            <Button variant="link" class="h-auto min-w-0 flex-1 justify-start p-0 text-start text-card-foreground" type="button" @click="edit(task.id)"><bdi class="truncate">{{ task.title }}</bdi></Button>
+            <Button variant="link" class="h-auto min-w-0 flex-1 justify-start whitespace-normal p-0 text-start text-card-foreground" type="button" @click="edit(task.id)"><bdi class="task-title min-w-0">{{ task.title }}</bdi></Button>
             <span class="text-xs font-medium [color:var(--item-status)]" :class="stages.find(stage => stage.id === task.status)?.color">{{ $t('status.' + task.status) }}</span>
             <span v-if="task.finish_date" class="text-xs text-muted-foreground">{{ dateLabel(task.finish_date) }}</span>
           </li>

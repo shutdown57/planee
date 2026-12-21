@@ -15,7 +15,12 @@ const matching = computed(() => invitation.value?.email === user.value?.email)
 
 onMounted(async () => {
   token.value = window.location.hash.slice(1)
-  if (token.value) window.history.replaceState(null, '', window.location.pathname)
+  if (!token.value) {
+    error.value = 'errors.invitationExpired'
+    waiting.value = false
+    return
+  }
+  window.history.replaceState(null, '', window.location.pathname)
   try {
     invitation.value = await api('/auth/invite', { method: 'POST', body: { token: token.value } })
   } catch (e) { error.value = errorKey(e) }
@@ -49,6 +54,7 @@ async function accept() {
       </i18n-t></p>
       <template v-if="user && !matching">
         <p class="text-sm"><i18n-t scope="global" keypath="ui.signedInAs"><template #email><bdi>{{ user.email }}</bdi></template></i18n-t></p>
+        <p class="text-sm text-muted-foreground">{{ $t('help.auth.wrongAccount') }}</p>
         <Button type="button" variant="outline" @click="signOut">{{ $t('ui.signOut') }}</Button>
       </template>
       <template v-else>
@@ -58,6 +64,7 @@ async function accept() {
       </template>
     </form>
     <FeedbackAlert v-if="error" class="mt-3">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
+    <p v-if="!invitation && error === 'errors.invitationExpired'" class="mt-3 text-sm text-muted-foreground">{{ $t('help.auth.invitationLink') }}</p>
     <NuxtLink v-if="!invitation && !waiting" to="/login" class="mt-4 inline-block text-sm underline">{{ $t('ui.backToSignIn') }}</NuxtLink>
   </AuthCard>
 </template>

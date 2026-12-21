@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { helpResourcePath } from '../app/help/catalog'
+import { helpResourcePath, helpTopics } from '../app/help/catalog'
 
 test('signed-out users cannot access Help or its private files', async ({ page, request }) => {
   for (const path of ['/help', '/help/agents', '/help/unknown-article', '/HELP/agents']) {
@@ -27,6 +27,25 @@ test('signed-out users cannot access Help or its private files', async ({ page, 
     await expect(page.getByRole('main')).toBeVisible()
     await expect(page.getByRole('link', { name: /help/i })).toHaveCount(0)
   }
+})
+
+test('signed-out users can recover from missing links and email in both languages', async ({ page }) => {
+  await page.goto('/invite')
+  await expect(page.getByText('Open the complete link from the invitation email.', { exact: false })).toBeVisible()
+  await page.goto('/reset')
+  await page.getByRole('link', { name: 'Request a new reset link' }).click()
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
+  await page.route('**/api/v1/auth/forgot-password', route => route.fulfill({ status: 204 }))
+  await page.getByLabel('Email', { exact: true }).fill('help-recovery-missing@example.test')
+  await page.getByRole('button', { name: 'Send reset link', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('If an account matches')
+  await expect(page.getByText('If the email does not arrive', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: 'Language', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'فارسی' }).click()
+  await expect(page.getByText('اگر ایمیل نرسید', { exact: false })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await page.goto('/reset')
+  await expect(page.getByRole('link', { name: 'درخواست پیوند بازنشانی تازه' })).toHaveAttribute('href', '/login?recover=1')
 })
 
 test.describe('authenticated Help Center', () => {
@@ -101,8 +120,78 @@ test.describe('authenticated Help Center', () => {
     await expect(page.getByRole('heading', { name: 'Create and edit a milestone' })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.goto('/help?q=Aging%20work')
+    await expect(page.getByRole('main').locator('a[href="/help/projects#aging"]')).toBeVisible()
+    await page.getByRole('button', { name: 'Language', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'فارسی' }).click()
+    await page.getByRole('searchbox', { name: 'جست‌وجوی راهنما' }).fill('عمر كارهاي فعال')
+    await page.getByRole('searchbox', { name: 'جست‌وجوی راهنما' }).press('Enter')
+    await page.getByRole('main').locator('a[href="/help/projects#aging"]').click()
+    await expect(page.getByRole('heading', { name: 'بررسی عمر کارهای فعال' })).toBeFocused()
+    await page.getByRole('button', { name: 'زبان', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'English' }).click()
     await page.goto('/help?q=unfindableexample')
     await expect(page.getByRole('status')).toContainText('No help articles matched')
+  })
+
+  test('project tabs, task search, and the task drawer link to their own procedures', async ({ page }) => {
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/w\//)
+    const workspace = new URL(page.url())
+    const projectResponse = await page.request.post('/api/v1/workspaces/' + workspace.pathname.split('/')[2] + '/projects', {
+      headers: { Origin: workspace.origin }, data: { name: 'Help procedures' },
+    })
+    expect(projectResponse.status()).toBe(201)
+    const project = await projectResponse.json()
+    const url = workspace.pathname + '/projects/' + project.id
+    const taskURL = '/api/v1/workspaces/' + workspace.pathname.split('/')[2] + '/projects/' + project.id + '/tasks'
+    const headers = { Origin: workspace.origin }
+    const created = await page.request.post(taskURL, { headers, data: { title: 'Test conflicting edits', status: 'todo' } })
+    expect(created.status()).toBe(201)
+    const task = await created.json()
+
+    await page.goto(url)
+    const screenHelp = page.getByRole('link', { name: 'Help with this screen', exact: true })
+    for (const [tab, href] of [
+      ['Kanban', '/help/tasks#board'],
+      ['List', '/help/tasks#details'],
+      ['Gantt', '/help/schedule#dates'],
+      ['Aging work', '/help/projects#aging'],
+      ['Chat', '/help/messages#project-chat'],
+      ['People', '/help/people#invite'],
+    ]) {
+      await page.getByRole('tab', { name: tab, exact: true }).click()
+      await expect(screenHelp).toHaveAttribute('href', href!)
+    }
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    const search = page.getByRole('dialog', { name: 'Search tasks' })
+    await search.getByRole('link', { name: 'Help with this screen' }).click()
+    await expect(page.getByRole('heading', { name: 'Search the active workspace' })).toBeFocused()
+
+    await page.goto(url + '?task=' + task.id)
+    const drawer = page.getByRole('dialog', { name: 'Task details' })
+    const title = drawer.getByLabel('Title', { exact: true })
+    await expect(title).toHaveValue('Test conflicting edits')
+    await expect(drawer.getByRole('link', { name: 'Help with this screen' })).toHaveAttribute('href', '/help/tasks#details')
+    await title.fill('My local draft')
+    const remoteUpdate = await page.request.put(taskURL + '/' + task.id, {
+      headers, data: { title: 'Teammate’s saved edit', status: 'todo', priority: 'none', version: task.version },
+    })
+    expect(remoteUpdate.ok()).toBe(true)
+    await drawer.getByRole('button', { name: 'Save changes' }).click()
+    await expect(drawer.getByRole('link', { name: 'Help with this screen' })).toHaveAttribute('href', '/help/tasks#conflicts')
+    await drawer.getByRole('button', { name: 'Keep my draft' }).click()
+    await expect(title).toHaveValue('My local draft')
+    await expect(drawer.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+
+    const latest = await remoteUpdate.json()
+    const secondUpdate = await page.request.put(taskURL + '/' + task.id, {
+      headers, data: { title: 'Latest saved edit', status: 'todo', priority: 'none', version: latest.version },
+    })
+    expect(secondUpdate.ok()).toBe(true)
+    await drawer.getByRole('button', { name: 'Save changes' }).click()
+    await drawer.getByRole('button', { name: 'Load saved task' }).click()
+    await expect(title).toHaveValue('Latest saved edit')
   })
 
   for (const locale of ['en-US', 'fa-IR']) {
@@ -125,6 +214,25 @@ test.describe('authenticated Help Center', () => {
       }
     })
   }
+
+  test('every article renders all its section anchors in both languages', async ({ page }) => {
+    for (const language of ['en', 'fa']) {
+      for (const [topic, meta] of Object.entries(helpTopics)) {
+        await page.goto('/help/' + topic)
+        const main = page.getByRole('main')
+        await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('lang', language === 'en' ? 'en-US' : 'fa-IR')
+        for (const id of meta.sections) {
+          await expect(main.locator('h2[id="' + id + '"]')).toBeVisible()
+        }
+      }
+      if (language === 'en') {
+        await page.getByRole('button', { name: 'Language', exact: true }).click()
+        await page.getByRole('menuitemradio', { name: 'فارسی' }).click()
+        await expect(page.locator('html')).toHaveAttribute('lang', 'fa-IR')
+      }
+    }
+  })
 
   test('revoked sessions lose access and Back cannot restore the article', async ({ page, browser, baseURL }) => {
     const context = await browser.newContext({ baseURL })

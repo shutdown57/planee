@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Languages } from 'lucide-vue-next'
+import { Languages } from '@lucide/vue'
 import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Button } from '~/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'

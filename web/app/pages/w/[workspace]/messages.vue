@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FieldError } from '~/components/ui/field'
 import { Card } from '~/components/ui/card'
-import { MessageSquare, Plus } from 'lucide-vue-next'
+import { MessageSquare, Plus } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '~/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
@@ -54,7 +54,7 @@ async function start() {
   <div class="page-content">
     <div class="page-heading"><div><h1 class="page-title">{{ $t('ui.messages') }}</h1><p class="page-subtitle">{{ $t('ui.talkDirectlyWithTeammatesOrInAProjectChat') }}</p></div>
       <div class="page-actions">
-        <ContextHelp topic="messages" section="delivery" />
+        <ContextHelp topic="messages" section="direct" />
         <Dialog v-model:open="open"><DialogTrigger as-child><Button :disabled="!roster.length"><Plus :size="16" aria-hidden="true" /> {{ $t('ui.newMessage') }}</Button></DialogTrigger><DialogContent>
         <DialogHeader><DialogTitle>{{ $t('ui.newDirectMessage') }}</DialogTitle><DialogDescription>{{ $t('ui.chooseATeammateInThisWorkspace') }}</DialogDescription></DialogHeader>
         <form class="space-y-4" @submit.prevent="start">

@@ -31,31 +31,71 @@ export function errorKey(error: unknown) {
   return problemKey(legacyStatus[error.status])
 }
 
+const workspaceStorageKey = 'planee-selected-workspace'
+interface WorkspaceSelection { userId: string; workspaceId: string | null }
+
 export function usePlanee() {
   const user = useState<SessionUser | null>('planee-user', () => null)
   const workspaces = useState<Workspace[]>('planee-workspaces', () => [])
   const notifications = useState<Notification[]>('planee-notifications', () => [])
   const ready = useState('planee-ready', () => false)
+  const sessionLoad = useState('planee-session-load', () => 0)
   const issue = useState('planee-issue', () => '')
   const connection = useState<'connecting' | 'online' | 'offline'>('planee-events', () => 'connecting')
   const projectVersion = useState('planee-project-version', () => 0)
+  const selection = useState<WorkspaceSelection | null>(workspaceStorageKey, () => null)
   const route = useRoute()
-  const workspace = computed(() => workspaces.value.find(item => item.id === route.params.workspace) || workspaces.value[0])
+  const workspace = computed(() => {
+    const id = route.params.workspace ?? (selection.value?.userId === user.value?.id ? selection.value?.workspaceId : null)
+    return workspaces.value.find(item => item.id === id)
+  })
   const unread = computed(() => notifications.value.filter(item => !item.read_at).length)
 
-  async function loadWorkspaces() { workspaces.value = await api<Workspace[]>('/workspaces') }
+  function syncWorkspace(routeWorkspace: unknown) {
+    const userId = user.value?.id
+    if (!userId) {
+      selection.value = null
+      try { sessionStorage.removeItem(workspaceStorageKey) } catch { /* Storage can be disabled. */ }
+      return
+    }
+    let remembered = selection.value
+    if (remembered?.userId !== userId) {
+      try {
+        const stored = sessionStorage.getItem(workspaceStorageKey)
+        remembered = stored ? JSON.parse(stored) as WorkspaceSelection : null
+      } catch { remembered = null }
+    }
+    const accessible = (id: unknown) => workspaces.value.some(item => item.id === id)
+    const previous = remembered?.userId === userId && accessible(remembered.workspaceId) ? remembered.workspaceId : null
+    const workspaceId = typeof routeWorkspace === 'string' && accessible(routeWorkspace) ? routeWorkspace : previous
+    if (selection.value?.userId === userId && selection.value.workspaceId === workspaceId) return
+    selection.value = { userId, workspaceId }
+    try { sessionStorage.setItem(workspaceStorageKey, JSON.stringify(selection.value)) } catch { /* Keep it in memory. */ }
+  }
+
+  async function loadWorkspaces() {
+    const userId = user.value?.id
+    if (!userId) return
+    const items = await api<Workspace[]>('/workspaces')
+    if (user.value?.id === userId) workspaces.value = items
+  }
 
   async function loadSession() {
+    const attempt = ++sessionLoad.value
     issue.value = ''
     try {
-      user.value = await api<SessionUser>('/auth/me')
-      await loadWorkspaces()
+      const account = await api<SessionUser>('/auth/me')
+      const items = await api<Workspace[]>('/workspaces')
+      if (attempt !== sessionLoad.value) return
+      workspaces.value = items
+      user.value = account
     } catch (error) {
+      if (attempt !== sessionLoad.value) return
       user.value = null
       workspaces.value = []
       if (!(error instanceof RequestError && error.status === 401)) issue.value = errorKey(error)
-    } finally { ready.value = true }
+    } finally { if (attempt === sessionLoad.value) ready.value = true }
   }
 
-  return { user, workspaces, notifications, ready, issue, connection, projectVersion, workspace, unread, loadWorkspaces, loadSession }
+  return { user, workspaces, notifications, ready, issue, connection, projectVersion, workspace, unread, syncWorkspace, loadWorkspaces, loadSession }
 }

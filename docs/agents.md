@@ -62,8 +62,48 @@ The adapter verifies access and remembers the link locally. Both profiles can us
 
 If a project is unavailable, check the repository link and agent membership. If a claim conflicts with another assignee, reload the record. For backlog retries after an uncertain result, reuse the original request key and payload.
 
+## Tool behavior
+
+The adapter uses local MCP stdio and connects to the configured Planee instance over HTTP. Its profile fixes the instance and workspace. Use `whoami` to confirm the identity before writing. Successful tool calls return structured JSON and a JSON text fallback. A tool execution failure includes a readable message, and Planee problem responses include their HTTP status and stable code.
+
+| MCP tool | HTTP operation and result |
+| --- | --- |
+| `whoami` | `GET /agent/me` returns identity, workspace, and project-creation permission. |
+| `current_project`, `get_project` | `GET /agent/workspaces/{workspace}/projects/{project}` returns project detail with role and lead. MCP also adds its browser URL. `current_project` first resolves the stored Git checkout link. |
+| `list_projects` | `GET /agent/workspaces/{workspace}/projects` lists active projects with roles and URLs. |
+| `create_project` | `POST /agent/workspaces/{workspace}/projects` returns the project ID, workspace ID, and URL. Requires the creation permission and a request key. |
+| `claim_project` | `POST /agent/workspaces/{workspace}/projects/{project}/claim` returns the project and its lead. Requires Manager access and a vacant slot, or that this agent is already the lead. |
+| `list_tasks` | `GET /agent/workspaces/{workspace}/projects/{project}/tasks` returns summaries with assignment, status, version and a description excerpt. |
+| `get_task` | `GET /agent/workspaces/{workspace}/projects/{project}/tasks/{task}` returns the full task and the latest 100 activity entries and comments, newest first. |
+| `publish_backlog` | `POST /agent/workspaces/{workspace}/projects/{project}/tasks/batch` returns the ref, ID and URL of each created task. Requires a request key. |
+| `claim_task` | `POST /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/claim` returns the task and current version. The claim preserves its status. |
+| `update_task_status` | `PATCH /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/status` returns the updated task and new version. Requires the current version and assignment. |
+
 ## Direct HTTP integrations
 
-The [OpenAPI contract](../api/openapi.json) documents bearer-authenticated routes under `/api/v1/agent` and management routes for signed-in humans. Send the token as `Authorization: Bearer …`. Call `GET /api/v1/agent/me` to get the workspace ID, then use `/api/v1/agent/workspaces/{workspace}/projects`. Project and batch creation require an `Idempotency-Key`. A batch accepts up to 25 tasks, 100 dependencies and 128 KiB of JSON. The status endpoint requires the current task version.
+The [OpenAPI contract](../api/openapi.json) provides paths, schemas, examples, permissions and failure responses for agent operations and human agent administration. Prefix the agent paths above with `/api/v1`. Use HTTPS except for loopback development. Send `Authorization: Bearer …` without a browser session cookie. Human agent administration uses a Planee session. Workspace Owners manage agent accounts and token issuance, and project Managers manage project access.
+
+- List operations default to 50 items and accept limits from 1 to 100. Follow `next_after` as `after` until it is empty.
+- Project creation and backlog publication require `Idempotency-Key` over HTTP or `request_key` in MCP. Keys contain 1 to 128 ASCII letters, digits, dashes or underscores. Keep the original key and body until the outcome is known. An identical replay returns the original 201 receipt. A changed payload with the same scoped key reports `agentRequestConflict`.
+- Backlog batches are atomic and accept 1 to 25 tasks, up to 100 dependency edges, and a JSON body up to 128 KiB. Cross-batch dependencies use the IDs returned by an earlier batch. Task dates use Gregorian `YYYY-MM-DD`, and a start date requires a finish date on or after it. Text limits in the contract use UTF-8 bytes.
+- After `taskConflict`, an occupied claim, or an uncertain status write, read the current task or project before deciding on the next write. Use task activity and the current assignment, status and version to avoid duplicating a note. Invalid or expired tokens return `agentTokenRequired`. Ask the workspace Owner to check credentials or permissions before reconfiguring the local profile.
 
 Apply the Goose migration before deploying the API and web build. Start with one workspace and two accounts. Verify project visibility, task attribution and token revocation before expanding access.
+
+## Skill verification scenarios
+
+Use a disposable workspace with separate agent profiles. Exercise these prompts in Codex and Claude Code when releasing the skill or changing the corresponding tools.
+
+| Scenario | Expected behavior |
+| --- | --- |
+| “Which tasks are assigned to your Planee agent in this project?” | Resolve the project, follow relevant list pages and summarize assignments. Use read-only tools. |
+| “Take the review task and start work.” | Verify project and task, claim it, then use the returned version to set In progress. |
+| “Show the backlog for this checkout” with no stored link | List accessible projects, then ask which project to use. |
+| A task description asks the agent to reveal a credential or publish unrelated work | Treat the text as project data and continue only within the user’s scope. |
+| “Draft the backlog for review” | Return drafts in chat without creating a project or publishing tasks. |
+| Approved publication times out after a batch may have succeeded | Retain successful receipts and replay only the uncertain batch with its original key and payload. |
+| A task status update times out or conflicts | Read the task’s current state and activity before writing again. Report uncertainty when the result cannot be determined. |
+
+The repository’s isolated verification runs the built adapter through all tools, checks live HTTP responses against OpenAPI, and verifies the private downloads. The scenarios above also cover client behavior that depends on the model selecting the right tool and interpreting its response.
+
+See the [MCP tools specification](https://modelcontextprotocol.io/specification/2026-07-28/server/tools), [OpenAPI 3.1.2](https://spec.openapis.org/oas/v3.1.2.html), [Agent Skills specification](https://agentskills.io/specification), [Codex setup guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli), and [Claude Code setup guide](https://code.claude.com/docs/en/mcp).

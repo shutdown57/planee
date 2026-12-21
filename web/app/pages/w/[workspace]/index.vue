@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Field, FieldLabel, FieldError } from '~/components/ui/field'
-import { ArrowUpRight, FolderKanban, Plus } from 'lucide-vue-next'
+import { ArrowUpRight, FolderKanban, Plus } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent } from '~/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '~/components/ui/dialog'

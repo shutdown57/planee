@@ -28,8 +28,8 @@ type taskInput struct {
 }
 
 type pageInput struct {
-	After string `json:"after,omitempty" jsonschema:"Use next_after from the previous page"`
-	Limit int    `json:"limit,omitempty" jsonschema:"Page size from 1 to 100, default 50"`
+	After string `json:"after,omitempty" jsonschema:"Use next_after from the previous page; omit for the first page"`
+	Limit int    `json:"limit,omitempty" jsonschema:"Page size from 1 to 100; omit for 50"`
 }
 
 type taskListInput struct {
@@ -74,19 +74,19 @@ func NewServer(store Store, client *Client) *mcp.Server {
 	read := mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: boolPtr(false)}
 	add := mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)}
 	change := mcp.ToolAnnotations{DestructiveHint: boolPtr(true), OpenWorldHint: boolPtr(false)}
-	addTool(server, "whoami", "Check the Planee agent identity and project-creation permission.", read,
+	addTool(server, "whoami", "agentMe", "200", "Check the agent identity, workspace, and project-creation permission before writing.", read,
 		func(ctx context.Context, _ emptyInput) (mcpOutput, error) {
 			return client.call(ctx, http.MethodGet, "/me", "", nil)
 		})
-	addTool(server, "current_project", "Find the Planee project explicitly linked to this Git checkout.", read,
+	addTool(server, "current_project", "agentProject", "200", "Find the Planee project explicitly linked to this Git checkout.", read,
 		func(ctx context.Context, in checkoutInput) (mcpOutput, error) {
 			return store.currentProject(ctx, client, in.Checkout)
 		})
-	addTool(server, "list_projects", "List active Planee projects accessible to this agent in the current workspace.", read,
+	addTool(server, "list_projects", "agentProjects", "200", "List active projects accessible in this workspace. Pass next_after as after until it is empty.", read,
 		func(ctx context.Context, in pageInput) (mcpOutput, error) {
 			return client.call(ctx, http.MethodGet, client.projectsPath()+in.query(), "", nil)
 		})
-	addTool(server, "get_project", "Read a Planee project by its ID.", read,
+	addTool(server, "get_project", "agentProject", "200", "Read project metadata, current role, lead, and browser URL by project ID.", read,
 		func(ctx context.Context, in projectInput) (mcpOutput, error) {
 			path, err := client.projectPath(in.ProjectID)
 			if err != nil {
@@ -94,11 +94,11 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return projectDetail(ctx, client, path, in.ProjectID)
 		})
-	addTool(server, "create_project", "Create a Planee project with the agent and workspace owner as managers.", add,
+	addTool(server, "create_project", "agentCreateProject", "201", "Create a Planee project with the agent and workspace owner as managers.", add,
 		func(ctx context.Context, in createProjectInput) (mcpOutput, error) {
 			return client.call(ctx, http.MethodPost, client.projectsPath(), in.RequestKey, in.ProjectForm)
 		})
-	addTool(server, "claim_project", "Take an empty project lead slot as this agent. Requires project manager access.", add,
+	addTool(server, "claim_project", "agentClaimProject", "200", "Claim a vacant lead slot in an active project as its Manager. Repeating the call as the same lead leaves it unchanged.", add,
 		func(ctx context.Context, in projectInput) (mcpOutput, error) {
 			path, err := client.projectPath(in.ProjectID)
 			if err != nil {
@@ -106,7 +106,7 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return client.call(ctx, http.MethodPost, path+"/claim", "", nil)
 		})
-	addTool(server, "list_tasks", "List active tasks and their assignment, status, version and description excerpt.", read,
+	addTool(server, "list_tasks", "agentTasks", "200", "List unarchived tasks with assignment, status, version, and a description excerpt. Follow next_after until it is empty.", read,
 		func(ctx context.Context, in taskListInput) (mcpOutput, error) {
 			path, err := client.projectPath(in.ProjectID)
 			if err != nil {
@@ -114,7 +114,7 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return client.call(ctx, http.MethodGet, path+"/tasks"+in.query(), "", nil)
 		})
-	addTool(server, "get_task", "Read a task and its activity and comments.", read,
+	addTool(server, "get_task", "agentTask", "200", "Read a task, its current version, and its latest 100 activity entries and comments, newest first.", read,
 		func(ctx context.Context, in taskInput) (mcpOutput, error) {
 			path, err := client.taskPath(in.ProjectID, in.TaskID)
 			if err != nil {
@@ -122,7 +122,7 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return client.call(ctx, http.MethodGet, path, "", nil)
 		})
-	addTool(server, "publish_backlog", "Create a batch of unassigned To do tasks with optional finish-to-start dependencies.", add,
+	addTool(server, "publish_backlog", "agentBatchCreate", "201", "Publish one atomic batch of 1 to 25 unassigned To do tasks and up to 100 finish-to-start dependencies within 128 KiB. Returns a receipt for each ref.", add,
 		func(ctx context.Context, in publishBacklogInput) (mcpOutput, error) {
 			path, err := client.projectPath(in.ProjectID)
 			if err != nil {
@@ -130,7 +130,7 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return client.call(ctx, http.MethodPost, path+"/tasks/batch", in.RequestKey, in.BatchForm)
 		})
-	addTool(server, "claim_task", "Assign an unassigned, unfinished task to this agent without changing its status.", add,
+	addTool(server, "claim_task", "agentClaimTask", "200", "Claim an active, unassigned, unfinished task without changing status. Repeating the call for a task already assigned to this agent returns its current version.", add,
 		func(ctx context.Context, in taskInput) (mcpOutput, error) {
 			path, err := client.taskPath(in.ProjectID, in.TaskID)
 			if err != nil {
@@ -138,7 +138,7 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return client.call(ctx, http.MethodPost, path+"/claim", "", nil)
 		})
-	addTool(server, "update_task_status", "Update a task assigned to this agent using its current version and an optional progress note.", change,
+	addTool(server, "update_task_status", "agentTaskStatus", "200", "Update an assigned task using its current version and an optional progress note. After an uncertain result, read the task and activity before writing again.", change,
 		func(ctx context.Context, in statusInput) (mcpOutput, error) {
 			path, err := client.taskPath(in.ProjectID, in.TaskID)
 			if err != nil {
@@ -151,8 +151,22 @@ func NewServer(store Store, client *Client) *mcp.Server {
 
 func boolPtr(value bool) *bool { return &value }
 
-func addTool[Input any](server *mcp.Server, name, description string, annotations mcp.ToolAnnotations, handler func(context.Context, Input) (mcpOutput, error)) {
-	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description, Annotations: &annotations},
+func addTool[Input any](server *mcp.Server, name, operation, status, description string, annotations mcp.ToolAnnotations, handler func(context.Context, Input) (mcpOutput, error)) {
+	output, err := agentapi.ResponseSchema(operation, status, "application/json")
+	if err != nil {
+		panic(err)
+	}
+	if operation == "agentProject" {
+		// The adapter adds a browser URL to both ways of reading project detail.
+		output = map[string]any{
+			"type": "object",
+			"allOf": []any{output, map[string]any{
+				"properties": map[string]any{"url": map[string]any{"type": "string", "format": "uri"}},
+				"required":   []string{"url"},
+			}},
+		}
+	}
+	mcp.AddTool(server, &mcp.Tool{Name: name, Description: description, Annotations: &annotations, OutputSchema: output},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in Input) (*mcp.CallToolResult, mcpOutput, error) {
 			ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 			defer cancel()

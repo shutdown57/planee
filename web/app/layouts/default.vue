@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleHelp, Bell, CheckSquare, ChevronsUpDown, FolderKanban, MessageSquare, PanelsTopLeft, Search, Settings2 } from 'lucide-vue-next'
+import { CircleHelp, Bell, CheckSquare, ChevronsUpDown, FolderKanban, MessageSquare, PanelsTopLeft, Search, Settings2 } from '@lucide/vue'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '~/components/ui/sidebar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Separator } from '~/components/ui/separator'
@@ -21,7 +21,8 @@ const sidebarLinks = computed(() => {
   const base = workspace.value ? '/w/' + workspace.value.id : '/'
   return [
     { href: base, label: t('ui.projects'), icon: FolderKanban },
-    { href: '/my-tasks', label: t('ui.myTasks'), icon: CheckSquare },
+    ...(workspace.value ? [{ href: base + '/my-tasks', label: t('ui.myTasks'), icon: CheckSquare }] : []),
+    { href: '/my-tasks', label: t('ui.allMyTasks'), icon: CheckSquare },
     ...(workspace.value?.role ? [{ href: base + '/messages', label: t('ui.messages'), icon: MessageSquare }] : []),
   ]
 })
@@ -30,12 +31,14 @@ const currentSection = computed(() => activeProject.value?.name || (route.path =
   : route.path === '/settings' ? t('account.settings')
     : route.path.endsWith('/people') ? t('ui.workspaceSettings') : sidebarLinks.value.find(link => link.href === route.path)?.label || t('ui.projects')))
 
-watch([() => workspace.value?.id, projectVersion], async ([wid], _, onCleanup) => {
+watch([() => workspace.value?.id, projectVersion], async ([wid], [previousWid], onCleanup) => {
   const abort = new AbortController()
   onCleanup(() => abort.abort())
-  if (!wid) { projects.value = []; return }
+  if (!wid || wid !== previousWid) projects.value = []
+  if (!wid) return
   try {
-    projects.value = await api<Project[]>(`/workspaces/${wid}/projects`, { signal: abort.signal })
+    const items = await api<Project[]>(`/workspaces/${wid}/projects`, { signal: abort.signal })
+    if (!abort.signal.aborted) projects.value = items
   } catch { if (!abort.signal.aborted) projects.value = [] }
 }, { immediate: true })
 
@@ -47,7 +50,10 @@ watch([query, searchOpen, () => workspace.value?.id], ([term, open, wid], _, onC
   const abort = new AbortController()
   searchBusy.value = true
   const timer = setTimeout(async () => {
-    try { results.value = await api<Task[]>(`/workspaces/${wid}/search?q=${encodeURIComponent(term.trim())}`, { signal: abort.signal }) }
+    try {
+      const matches = await api<Task[]>(`/workspaces/${wid}/search?q=${encodeURIComponent(term.trim())}`, { signal: abort.signal })
+      if (!abort.signal.aborted) results.value = matches
+    }
     catch (e) { if (!abort.signal.aborted) searchError.value = errorKey(e) }
     finally { if (!abort.signal.aborted) searchBusy.value = false }
   }, 180)
@@ -75,9 +81,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
         <NuxtLink to="/" class="brand flex items-center gap-2.5 px-1">
           <span class="brand-mark"><PanelsTopLeft :size="18" aria-hidden="true" /></span> Planee
         </NuxtLink>
-        <DropdownMenu v-if="workspace">
+        <DropdownMenu v-if="workspaces.length">
           <DropdownMenuTrigger as-child>
-            <Button variant="outline" class="w-full justify-between font-medium"><span class="truncate"><bdi>{{ workspace.name }}</bdi></span><ChevronsUpDown :size="14" aria-hidden="true" /></Button>
+            <Button variant="outline" class="w-full justify-between font-medium"><span class="truncate"><bdi>{{ workspace?.name ?? $t('ui.selectWorkspace') }}</bdi></span><ChevronsUpDown :size="14" aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem v-for="item in workspaces" :key="item.id" as-child><NuxtLink :to="'/w/' + item.id"><bdi>{{ item.name }}</bdi></NuxtLink></DropdownMenuItem>
@@ -137,6 +143,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
         <ul v-else class="max-h-72 overflow-auto space-y-1">
           <li v-for="task in results" :key="task.id"><NuxtLink class="block rounded-lg p-2 hover:bg-muted focus-visible:bg-muted" :to="projectPath(workspace!.id, task.project_id) + '?task=' + task.id" @click="searchOpen = false"><span class="block text-sm font-medium"><bdi>{{ task.title }}</bdi></span><span class="text-xs text-muted-foreground">{{ task.project_name }}</span></NuxtLink></li>
         </ul>
+        <ContextHelp topic="find-work" section="search" @click="searchOpen = false" />
       </DialogContent>
     </Dialog>
   </SidebarProvider>

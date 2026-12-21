@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Button } from '~/components/ui/button'
-import { Copy } from 'lucide-vue-next'
+import { Copy } from '@lucide/vue'
 
 const props = defineProps<{ text: string }>()
 const status = ref('')

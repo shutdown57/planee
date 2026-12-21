@@ -13,7 +13,7 @@ useHead(() => ({
 useLocalizedValidation()
 const direction = computed(() => localeProperties.value.dir === 'rtl' ? 'rtl' : 'ltr')
 
-const { user, notifications, ready, issue, connection, loadSession } = usePlanee()
+const { user, workspaces, notifications, ready, issue, connection, loadSession, syncWorkspace } = usePlanee()
 const router = useRouter()
 const route = router.currentRoute
 let stream: EventSource | undefined
@@ -48,6 +48,9 @@ async function connect() {
 onMounted(() => { void loadSession() })
 onBeforeUnmount(() => stream?.close())
 watch(user, () => { void connect() })
+watch([ready, issue, user, workspaces, () => route.value.params.workspace], () => {
+  if (ready.value && !issue.value) syncWorkspace(route.value.params.workspace)
+})
 watch([ready, user, () => route.value.path], () => {
   if (!ready.value || issue.value) return
   if (!user.value && !['/login', '/invite', '/reset'].includes(route.value.path)) {

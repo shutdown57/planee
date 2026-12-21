@@ -171,6 +171,19 @@ type TaskEntry struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type TaskStatusHistory struct {
+	ID               int64              `json:"id"`
+	ProjectID        string             `json:"project_id"`
+	TaskID           string             `json:"task_id"`
+	ActorID          *string            `json:"actor_id"`
+	Kind             string             `json:"kind"`
+	PreviousStatus   *string            `json:"previous_status"`
+	Status           string             `json:"status"`
+	PreviousArchived *bool              `json:"previous_archived"`
+	Archived         bool               `json:"archived"`
+	RecordedAt       pgtype.Timestamptz `json:"recorded_at"`
+}
+
 type User struct {
 	ID           string `json:"id"`
 	Email        string `json:"email"`

@@ -1,6 +1,9 @@
 <script setup lang="ts">
-const { workspace } = usePlanee()
-onMounted(() => { if (workspace.value) void navigateTo('/w/' + workspace.value.id, { replace: true }) })
+const { workspace, workspaces } = usePlanee()
+onMounted(() => {
+  const destination = workspace.value ?? workspaces.value[0]
+  if (destination) void navigateTo('/w/' + destination.id, { replace: true })
+})
 </script>
 <template>
   <div class="page-content">

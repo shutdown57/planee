@@ -12,6 +12,13 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const read = path => readFileSync(resolve(root, path), 'utf8')
 const inventory = read('docs/help-coverage.md')
 const pages = resolve(root, 'web/app/pages')
+const app = resolve(root, 'web/app')
+
+function vueFiles(directory) {
+  return readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.vue'))
+    .map(entry => relative(root, resolve(entry.parentPath, entry.name)))
+}
 
 function targetIsValid(target) {
   if (target === '/login' || target === '/help') return
@@ -74,20 +81,99 @@ for (const [locale, content] of Object.entries({ en, fa })) {
   }
 }
 assert.equal(commandAndAssetKeys.size, keys(helpAssets).length + keys(helpCommands).length)
-for (const target of inventory.matchAll(/\]\((\/help\/[^)]+)\)/g)) targetIsValid(target[1])
-for (const page of readdirSync(pages, { recursive: true, withFileTypes: true })) {
-  if (!page.isFile() || !page.name.endsWith('.vue')) continue
-  const path = relative(root, resolve(page.parentPath, page.name))
-  if (!path.startsWith('web/app/pages/help/')) assert.ok(inventory.includes(path), 'Missing page coverage for ' + path)
+const workflowInventory = inventory.split('## OpenAPI operations')[0]
+const workflowRows = workflowInventory.split('\n').filter(row => row.startsWith('| ') && !row.startsWith('| ---')).slice(1)
+const documentedSections = new Set()
+const documentedSources = new Set()
+for (const row of workflowRows) {
+  const [, workflow, sources, help, verification] = row.split('|').map(cell => cell.trim())
+  assert.ok(workflow && sources && help && verification, 'Incomplete workflow inventory row: ' + row)
+  const targets = [...help.matchAll(/\]\((\/help\/[^)]+)\)/g)].map(match => match[1])
+  assert.ok(targets.length || sources.includes('web/app/pages/help/'), 'Missing workflow Help target: ' + workflow)
+  for (const target of targets) {
+    targetIsValid(target)
+    documentedSections.add(target)
+  }
+  const paths = [...sources.matchAll(/`([^`]+)`/g)].map(match => match[1])
+  assert.ok(paths.length, 'Missing workflow source: ' + workflow)
+  for (const path of paths) documentedSources.add(path)
+}
+for (const path of vueFiles(pages)) {
+  assert.ok(documentedSources.has(path), 'Missing page coverage for ' + path)
+}
+for (const [topic, meta] of Object.entries(helpTopics)) {
+  for (const section of meta.sections) {
+    const path = '/help/' + topic + '#' + section
+    assert.ok(documentedSections.has(path), 'Missing Help workflow mapping for ' + path)
+  }
+}
+for (const path of vueFiles(app)) {
+  for (const [component] of read(path).matchAll(/<ContextHelp\b[^>]*>/g)) {
+    const topic = /\stopic="([^"]+)"/.exec(component)?.[1]
+    if (!topic) continue
+    const section = /\ssection="([^"]+)"/.exec(component)?.[1]
+    const target = '/help/' + topic + (section ? '#' + section : '')
+    targetIsValid(target)
+    if (section) assert.ok(documentedSections.has(target), 'Missing contextual Help coverage in ' + path)
+  }
 }
 for (const [, path] of inventory.matchAll(/`((?:web|api|docs|skills)\/[^\s`]+)`/g)) read(path)
 
-const tools = [...read('api/internal/agentclient/mcp.go').matchAll(/addTool\(server, "([^"]+)"/g)].map(match => '`' + match[1] + '`').sort()
+const operationInventory = inventory.split('## OpenAPI operations')[1].split('## Verification')[0]
+const openapi = JSON.parse(read('api/openapi.json'))
+const operationIDs = Object.values(openapi.paths)
+  .flatMap(path => Object.values(path).map(method => method.operationId).filter(Boolean))
+const documentedOperations = []
+for (const row of operationInventory.split('\n').filter(row => row.startsWith('| ['))) {
+  const [, help, operations] = row.split('|')
+  const targets = [...help.matchAll(/\]\((\/help\/[^)]+)\)/g)].map(match => match[1])
+  assert.ok(targets.length && targets.every(target => documentedSections.has(target)), 'Missing operation Help mapping: ' + row)
+  for (const [, id] of operations.matchAll(/`(\w+)`/g)) documentedOperations.push(id)
+}
+assert.deepEqual(documentedOperations.sort(), operationIDs.sort(), 'OpenAPI operation coverage')
+
+function validateReferences(value) {
+  if (value === null || typeof value !== 'object') return
+  if (typeof value.$ref === 'string' && value.$ref.startsWith('#/')) {
+    const target = value.$ref.slice(2).split('/').reduce((parent, key) =>
+      parent?.[key.replaceAll('~1', '/').replaceAll('~0', '~')], openapi)
+    assert.ok(target !== undefined, 'Broken OpenAPI reference ' + value.$ref)
+  }
+  for (const child of Object.values(value)) validateReferences(child)
+}
+validateReferences(openapi)
+
+const registrations = [...read('api/internal/agentclient/mcp.go').matchAll(/addTool\(server, "([^"]+)", "([^"]+)", "(\d{3})"/g)]
+const tools = registrations.map(match => '`' + match[1] + '`').sort()
 assert.ok(tools.length > 0)
+const agentOperations = Object.entries(openapi.paths).filter(([path]) => path.startsWith('/agent/'))
+  .flatMap(([, methods]) => Object.values(methods))
+assert.deepEqual([...new Set(registrations.map(match => match[2]))].sort(),
+  agentOperations.map(operation => operation.operationId).sort(), 'MCP to HTTP operation coverage')
+for (const [, name, id, status] of registrations) {
+  const operation = agentOperations.find(operation => operation.operationId === id)
+  assert.deepEqual(operation.security, [{ AgentBearer: [] }], name + ' should use agent authentication')
+  assert.ok(operation.responses[status]?.content?.['application/json']?.schema, 'Missing success schema for ' + name)
+}
 for (const content of [en, fa]) {
   const reference = content['agent-reference'].sections.tools.blocks[0].table
   assert.deepEqual(reference.rows.map(row => row[0]).sort(), tools, 'MCP tool coverage')
 }
+
+const skill = read('skills/planee/SKILL.md')
+const frontmatter = /^---\r?\n([\s\S]+?)\r?\n---\r?\n/.exec(skill)?.[1] ?? ''
+assert.match(frontmatter, /^name: planee$/m)
+const skillDescription = /^description: (.+)$/m.exec(frontmatter)?.[1]
+assert.ok(skillDescription && skillDescription.length <= 1024, 'Missing or oversized Planee skill description')
+const skillCompatibility = /^compatibility: (.+)$/m.exec(frontmatter)?.[1]
+assert.ok(skillCompatibility && skillCompatibility.length <= 500, 'Missing or oversized Planee skill compatibility')
+const skillParameters = new Set(['`next_after`', '`request_key`', '`task_id`'])
+const referencedTools = [...skill.matchAll(/`(?:whoami|[a-z]+(?:_[a-z]+)+)`/g)]
+  .map(match => match[0]).filter(name => !skillParameters.has(name))
+assert.deepEqual([...new Set(referencedTools)].sort(), tools, 'Downloadable skill tool coverage')
+const setupTable = read('docs/agents.md').split('\n').filter(row => row.startsWith('| `'))
+const setupTools = setupTable.flatMap(row => row.split('|')[1].match(/`[a-z_]+`/g) ?? [])
+assert.deepEqual(setupTools.sort(), tools, 'Agent setup guide tool coverage')
 
 if (process.argv.includes('--build')) {
   const output = resolve(root, 'web/.output')
@@ -117,4 +203,5 @@ if (process.argv.includes('--build')) {
   }
 }
 
-console.log('Help coverage passed for ' + keys(helpTopics).length + ' bilingual articles and ' + tools.length + ' MCP tools.')
+console.log('Help coverage passed for ' + workflowRows.length + ' workflows, ' + keys(helpTopics).length +
+  ' bilingual articles, ' + tools.length + ' MCP tools, and ' + operationIDs.length + ' OpenAPI operations.')

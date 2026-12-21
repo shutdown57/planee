@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PanelsTopLeft } from 'lucide-vue-next'
+import { PanelsTopLeft } from '@lucide/vue'
 import { Card, CardContent, CardHeader } from '~/components/ui/card'
 defineProps<{ title: string; description?: string }>()
 </script>
