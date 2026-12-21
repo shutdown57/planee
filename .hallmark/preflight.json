@@ -1,0 +1,22 @@
+{
+  "product": "Planee",
+  "scope": "app",
+  "direction": "Glassmorphism",
+  "sources": [
+    "README.md",
+    "web/app/assets/css/main.css",
+    "web/app/layouts/default.vue",
+    "web/app/components/TaskBoard.vue",
+    "web/app/components/ProjectGantt.client.vue"
+  ],
+  "preserved": [
+    "Existing teal accent and bilingual typography",
+    "Workspace navigation, project views, popovers and forms",
+    "Existing routes, data access and task interactions"
+  ],
+  "introduced": [
+    "Semantic surface and contrast tokens",
+    "Restrained frosted chrome with opaque fallbacks",
+    "Content-width Kanban layout and localized loading, failure and empty states"
+  ]
+}

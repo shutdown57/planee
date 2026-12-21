@@ -1,0 +1,140 @@
+<script setup lang="ts">
+import { Field, FieldLabel, FieldError } from '~/components/ui/field'
+import { Archive, History, MessageSquare } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
+import { Label } from '~/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '~/components/ui/sheet'
+import { Textarea } from '~/components/ui/textarea'
+import { priorities, stages, type Person, type Task, type TaskEntry } from '~/lib/types'
+
+const { timestampLabel } = usePlaneeFormats()
+const { activityText } = useSystemMessages()
+const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean }>()
+const emit = defineEmits<{ close: []; saved: [task: Task] }>()
+const form = reactive({ title:'', description:'', status:'todo' as Task['status'], priority:'none' as Task['priority'], assignee_id:'', labels:'', start_date:'', finish_date:'', version:0, archived:false })
+const entries = ref<TaskEntry[]>([])
+const loading = ref(false)
+const busy = ref(false)
+const error = ref('')
+const stale = ref(false)
+const comment = ref('')
+const mention = ref('none')
+const mentions = ref<string[]>([])
+
+function fill(task?: Task) {
+  Object.assign(form, {
+    title:task?.title || '', description:task?.description || '', status:task?.status || props.status || 'todo',
+    priority:task?.priority || 'none', assignee_id:task?.assignee_id || 'none', labels:task?.labels.join(', ') || '',
+    start_date:task?.start_date || '', finish_date:task?.finish_date || '', version:task?.version || 0, archived:task?.archived || false,
+  })
+}
+async function load(signal?: AbortSignal, keepDraft = false) {
+  if (!props.taskId) { fill(); entries.value = []; return }
+  loading.value = true
+  try {
+    const result = await api<{task:Task;entries:TaskEntry[]}>(props.base + '/tasks/' + props.taskId, { signal })
+    if (!keepDraft) fill(result.task)
+    else form.version = result.task.version
+    entries.value = result.entries
+    stale.value = false
+  } catch (e) { if (!signal?.aborted) error.value = errorKey(e) }
+  finally { if (!signal?.aborted) loading.value = false }
+}
+watch([() => props.open, () => props.taskId], ([open], _, onCleanup) => {
+  if (!open) return
+  const abort = new AbortController()
+  onCleanup(() => abort.abort())
+  error.value = ''
+  stale.value = false
+  comment.value = ''
+  mention.value = 'none'
+  mentions.value = []
+  void load(abort.signal)
+}, { immediate:true })
+
+async function save(archived = form.archived) {
+  busy.value = true
+  error.value = ''
+  try {
+    const task = await api<Task>(props.base + '/tasks' + (props.taskId ? '/' + props.taskId : ''), {
+      method:props.taskId ? 'PUT' : 'POST', body:{ ...form, archived, assignee_id:form.assignee_id === 'none' ? null : form.assignee_id, labels:form.labels.split(/[,،]/).map(label => label.trim()).filter(Boolean), start_date:form.start_date || null, finish_date:form.finish_date || null },
+    })
+    emit('saved', task)
+    emit('close')
+  } catch (e) {
+    error.value = errorKey(e)
+    stale.value = e instanceof RequestError && e.status === 409 && error.value.startsWith('This task changed')
+  } finally { busy.value = false }
+}
+async function sendComment() {
+  if (!comment.value.trim()) return
+  busy.value = true
+  error.value = ''
+  try {
+    await api(props.base + '/tasks/' + props.taskId + '/comments', { method:'POST', body:{ body:comment.value, mentions:mentions.value } })
+    comment.value = ''
+    mentions.value = []
+    mention.value = 'none'
+    const result = await api<{entries:TaskEntry[]}>(props.base + '/tasks/' + props.taskId)
+    entries.value = result.entries
+  } catch (e) { error.value = errorKey(e) }
+  finally { busy.value = false }
+}
+function markMention(value: unknown) {
+  if (typeof value !== 'string' || value === 'none') return
+  const person = props.people.find(item => item.id === value)
+  if (person && !mentions.value.includes(value)) {
+    mentions.value.push(value)
+    comment.value += (comment.value ? ' ' : '') + '@' + person.name + ' '
+  }
+  mention.value = 'none'
+}
+</script>
+
+<template>
+  <Sheet :open="open" @update:open="value => { if (!value) emit('close') }">
+    <SheetContent class="w-full overflow-y-auto sm:w-full sm:max-w-lg">
+      <SheetHeader class="border-b"><SheetTitle>{{ taskId ? $t('ui.taskDetails') : $t('ui.newTask') }}</SheetTitle><SheetDescription>{{ taskId ? $t('ui.updateTheTaskOrReviewItsActivity') : $t('ui.startWithATitleAddTheRestWhenYoureReady') }}</SheetDescription></SheetHeader>
+      <div class="space-y-6 p-5 pt-1">
+        <p v-if="loading" role="status" class="text-sm text-muted-foreground">{{ $t('ui.loadingTask') }}</p>
+        <form v-else class="space-y-4" @submit.prevent="save()">
+          <fieldset class="space-y-4" :disabled="readonly || busy">
+            <Field class="gap-2"><FieldLabel for="task-title">{{ $t('ui.title') }}</FieldLabel><Input dir="auto" id="task-title" v-model="form.title" required maxlength="200" /></Field>
+            <Field class="gap-2"><FieldLabel for="task-description">{{ $t('ui.description') }}</FieldLabel><Textarea dir="auto" id="task-description" v-model="form.description" rows="3" /></Field>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <Field class="gap-2"><FieldLabel for="task-status">{{ $t('ui.status') }}</FieldLabel><Select v-model="form.status" :disabled="readonly"><SelectTrigger id="task-status" class="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem v-for="stage in stages" :key="stage.id" :value="stage.id">{{ $t('status.' + stage.id) }}</SelectItem></SelectContent></Select></Field>
+              <Field class="gap-2"><FieldLabel for="task-priority">{{ $t('ui.priority') }}</FieldLabel><Select v-model="form.priority" :disabled="readonly"><SelectTrigger id="task-priority" class="w-full capitalize"><SelectValue /></SelectTrigger><SelectContent><SelectItem v-for="priority in priorities" :key="priority" :value="priority" class="capitalize">{{ $t('priority.' + priority) }}</SelectItem></SelectContent></Select></Field>
+            </div>
+            <Field class="gap-2"><FieldLabel for="task-assignee">{{ $t('ui.assignee') }}</FieldLabel><Select v-model="form.assignee_id" :disabled="readonly"><SelectTrigger id="task-assignee" class="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent></Select></Field>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <Field class="gap-2"><FieldLabel for="task-start">{{ $t('ui.startDate') }}</FieldLabel><CalendarDateInput id="task-start" v-model="form.start_date" /></Field>
+              <Field class="gap-2"><FieldLabel for="task-finish">{{ $t('ui.finishDate') }}</FieldLabel><CalendarDateInput id="task-finish" v-model="form.finish_date" /></Field>
+            </div>
+            <Field class="gap-2"><FieldLabel for="task-labels">{{ $t('ui.labels') }}</FieldLabel><Input dir="auto" id="task-labels" v-model="form.labels" :placeholder="$t('ui.separateLabelsWithCommas')" /></Field>
+          </fieldset>
+          <FieldError v-if="error">{{ $t(error, $t('errors.generic')) }}</FieldError>
+          <div v-if="stale" class="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" @click="error = ''; load()">{{ $t('ui.loadSavedTask') }}</Button><Button type="button" variant="outline" @click="error = 'ui.draftKept'; load(undefined, true)">{{ $t('ui.keepMyDraft') }}</Button>
+          </div>
+          <div v-if="!readonly" class="flex flex-wrap items-center gap-2">
+            <Button type="submit" :disabled="busy || stale">{{ taskId ? $t('ui.saveChanges') : $t('ui.createTask') }}</Button>
+            <Button v-if="taskId" type="button" variant="outline" :disabled="busy || stale" @click="save(!form.archived)"><Archive :size="15" aria-hidden="true" /> {{ form.archived ? $t('ui.restoreTask') : $t('ui.archiveTask') }}</Button>
+          </div>
+        </form>
+        <section v-if="taskId && !loading" class="space-y-3 border-t pt-4">
+          <h3 class="flex items-center gap-2 text-sm font-semibold"><History :size="16" aria-hidden="true" /> {{ $t('ui.activity') }}</h3>
+          <form v-if="!readonly && !form.archived" class="space-y-2" @submit.prevent="sendComment">
+            <Label for="comment">{{ $t('ui.comment') }}</Label><Textarea dir="auto" id="comment" v-model="comment" maxlength="4000" />
+            <div class="flex flex-wrap gap-2">
+              <Select v-model="mention" @update:model-value="markMention"><SelectTrigger :aria-label="$t('ui.mentionSomeone')"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">{{ $t('ui.mentionSomeone') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent></Select>
+              <Button type="submit" variant="outline" :disabled="busy || !comment.trim()"><MessageSquare :size="15" aria-hidden="true" /> {{ $t('ui.postComment') }}</Button>
+            </div>
+          </form>
+          <ul class="divide-y"><li v-for="entry in entries" :key="entry.id" class="py-3"><p class="text-xs text-muted-foreground"><bdi>{{ entry.actor_name }}</bdi> · {{ timestampLabel(entry.created_at) }}</p><p dir="auto" class="mt-1 whitespace-pre-wrap break-words text-sm">{{ entry.kind === 'comment' ? entry.body : activityText(entry.body) }}</p></li></ul>
+        </section>
+      </div>
+    </SheetContent>
+  </Sheet>
+</template>

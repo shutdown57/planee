@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.log
+web/node_modules/
+web/.nuxt/
+web/.output/
+/web/dist
+web/.nitro/
+web/test-results/
+web/playwright-report/
+web/.env
+api/planee
+api/planee-agent
+.DS_Store

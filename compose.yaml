@@ -1,0 +1,66 @@
+name: planee
+
+x-api-env: &api-env
+  DATABASE_URL: postgres://planee:${POSTGRES_PASSWORD:-planee-dev-local}@postgres:5432/planee
+  VALKEY_ADDRESS: valkey:6379
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:4300}
+  PLANEE_DEV: ${PLANEE_DEV:-1}
+  SMTP_ADDRESS: ${SMTP_ADDRESS:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+
+services:
+  postgres:
+    image: postgres:19.0-trixie
+    environment:
+      POSTGRES_USER: planee
+      POSTGRES_DB: planee
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-planee-dev-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "planee", "-d", "planee"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:9.2.2
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: planee-api:local
+    build: ./api
+    command: migrate
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    image: planee-api:local
+    build: ./api
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: deployments/web.Dockerfile
+    ports:
+      - "127.0.0.1:${PLANEE_PORT:-4300}:8080"
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  postgres-data:

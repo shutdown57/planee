@@ -1,0 +1,240 @@
+<script setup lang="ts">
+import { Field, FieldLabel, FieldError } from '~/components/ui/field'
+import { Card } from '~/components/ui/card'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '~/components/ui/alert-dialog'
+import { Avatar, AvatarFallback } from '~/components/ui/avatar'
+import { MailPlus } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '~/components/ui/dialog'
+import { Input } from '~/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { Badge } from '~/components/ui/badge'
+import { type Person, type Invitation, type InvitationResult } from '~/lib/types'
+
+const { timestampLabel } = usePlaneeFormats()
+const { t, te } = useI18n()
+function roleText(role: string) {
+  const key = 'role.' + role
+  return t(te(key) ? key : 'role.unknown')
+}
+function auditText(action: string) {
+  const key = 'audit.' + action.replaceAll('.', '_')
+  return t(te(key) ? key : 'audit.update')
+}
+const props = defineProps<{ base: string; scope: 'workspace' | 'project'; role: string | null }>()
+const emit = defineEmits<{ changed: [] }>()
+const { user, notifications, loadWorkspaces } = usePlanee()
+const platformWorkspaceAccess = computed(() => props.scope === 'workspace' && user.value?.platform_admin)
+const canInvite = computed(() => props.scope === 'project' ? props.role === 'manager' : platformWorkspaceAccess.value || props.role === 'owner' || props.role === 'admin')
+const canRole = computed(() => props.scope === 'project' ? props.role === 'manager' : platformWorkspaceAccess.value || props.role === 'owner')
+const people = ref<Person[]>([])
+const availableAgents = ref<Pick<Person, 'id' | 'name'>[]>([])
+const selectedAgent = ref('')
+const agentRole = ref('contributor')
+const invites = ref<Invitation[]>([])
+const audit = ref<{ id: number; actor_name?: string; action: string; subject: string; created_at: string }[]>([])
+const showAudit = ref(false)
+const recoverable = ref<string[]>([])
+const open = ref(false)
+const busy = ref(false)
+const hasWorkspaceOwner = computed(() => people.value.some(person => person.role === 'owner'))
+const loading = ref(true)
+const email = ref('')
+const inviteRole = ref('contributor')
+const error = ref('')
+const message = ref('')
+const inviteLink = ref('')
+const recoveryProject = ref('')
+const confirm = ref<{ title: string; description: string; run: () => Promise<void> }>()
+const confirmationOpen = ref(false)
+const heading = useTemplateRef('membershipHeading')
+let confirmationTrigger: HTMLElement | null = null
+
+function restoreConfirmationFocus(event: Event) {
+  event.preventDefault()
+  const target = confirmationTrigger?.isConnected ? confirmationTrigger : heading.value
+  target?.focus({ preventScroll: true })
+}
+
+async function load() {
+  loading.value = true
+  try {
+    people.value = await api<Person[]>(props.base + '/people')
+    if (props.scope === 'project' && canRole.value) {
+      availableAgents.value = await api<Pick<Person, 'id' | 'name'>[]>(props.base + '/agents')
+      if (!availableAgents.value.some(agent => agent.id === selectedAgent.value)) selectedAgent.value = ''
+    }
+    if (canInvite.value) invites.value = await api<Invitation[]>(props.base + '/invites')
+    if (props.scope === 'workspace' && props.role === 'owner') recoverable.value = await api<string[]>(props.base + '/recovery')
+    if (showAudit.value) await loadAudit(true)
+  } catch (e) { error.value = errorKey(e) }
+  finally { loading.value = false }
+}
+onMounted(() => { void load() })
+watch(() => props.base, () => { showAudit.value = false; void load() })
+watch(() => notifications.value[0], item => {
+  if (item?.kind !== 'invitation_accepted') return
+  const namespace = '/workspaces/' + item.workspace_id + (item.project_id ? '/projects/' + item.project_id : '')
+  if (namespace === props.base) void load()
+})
+
+async function run(action: () => Promise<void>) {
+  error.value = ''
+  message.value = ''
+  inviteLink.value = ''
+  busy.value = true
+  try { await action(); await load(); emit('changed') }
+  catch (e) { error.value = errorKey(e) }
+  finally { busy.value = false }
+}
+function grantAgent() {
+  if (!selectedAgent.value) return
+  return run(() => api(props.base + '/agents/' + selectedAgent.value, {
+    method: 'POST', body: { role: agentRole.value },
+  }))
+}
+function report(result: InvitationResult) {
+  inviteLink.value = result.development_link || ''
+  message.value = result.email_sent ? 'ui.invitationSent' : result.development_link
+    ? 'ui.invitationDevelopment' : 'ui.invitationDeliveryFailed'
+}
+async function invite() {
+  await run(async () => {
+    const path = recoveryProject.value ? '/recovery/' + recoveryProject.value : '/invites'
+    const result = await api<InvitationResult>(props.base + path, { method: 'POST', body: { email: email.value, role: inviteRole.value } })
+    report(result)
+    email.value = ''
+    recoveryProject.value = ''
+    open.value = false
+  })
+}
+function changeRole(person: Person, value: unknown) {
+  if (typeof value !== 'string' || value === person.role) return
+  return run(() => api(props.base + '/people/' + person.id, { method: 'PUT', body: { role: value } }))
+}
+function confirmAction(title: string, description: string, action: () => Promise<void>) {
+  confirmationTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  confirm.value = { title, description, run: action }
+  confirmationOpen.value = true
+}
+async function applyConfirmed() {
+  const action = confirm.value?.run
+  if (!action) return
+  confirmationOpen.value = false
+  const trigger = confirmationTrigger
+  await run(action)
+  await nextTick()
+  if (trigger && !trigger.isConnected && document.activeElement === document.body) {
+    heading.value?.focus({ preventScroll: true })
+  }
+}
+async function loadAudit(force = false) {
+  if (showAudit.value && !force) { showAudit.value = false; return }
+  try {
+    audit.value = await api(props.base + '/audit')
+    showAudit.value = true
+  } catch (e) { error.value = errorKey(e) }
+}
+function transferOwnership(person: Person) {
+  const description = roleChangeDescription(person.name)
+  confirmAction(t('ui.transferOwnershipConfirm'), description, async () => {
+    await api(props.base + '/transfer', { method: 'POST', body: { user_id: person.id } })
+    await loadWorkspaces()
+  })
+}
+function roleChangeDescription(name: string) {
+  return props.role === 'owner'
+    ? t('ui.transferFromSelf', { name: isolate(name) })
+    : t('ui.transferFromOther', { name: isolate(name) })
+}
+function canRemove(person: Person) {
+  return canInvite.value && person.id !== user.value?.id && person.role !== 'owner'
+    && (props.scope === 'project' || person.role !== 'admin' || canRole.value)
+}
+</script>
+
+<template>
+  <section class="space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <h2 ref="membershipHeading" tabindex="-1" class="text-base font-semibold">{{ $t('ui.people') }}</h2>
+      <Dialog v-if="canInvite" v-model:open="open">
+        <DialogTrigger as-child><Button size="sm" @click="recoveryProject = ''; inviteRole = 'contributor'; error = ''"><MailPlus :size="16" aria-hidden="true" /> {{ $t('ui.invitePeople') }}</Button></DialogTrigger>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{{ recoveryProject ? $t('ui.inviteARecoveryManager') : scope === 'project' ? $t('ui.inviteProject') : $t('ui.inviteWorkspace') }}</DialogTitle><DialogDescription>{{ scope === 'project' || recoveryProject ? $t('ui.onlyExistingWorkspaceMembersCanAcceptAProjectInvitation') : $t('ui.sendAnInvitationToThisWorkspace') }}</DialogDescription></DialogHeader>
+          <form class="space-y-4" @submit.prevent="invite">
+            <Field class="gap-2"><FieldLabel for="invite-email">{{ $t('ui.email') }}</FieldLabel><Input dir="ltr" id="invite-email" v-model="email" type="email" required /></Field>
+            <Field v-if="scope === 'project'" class="gap-2"><FieldLabel for="invite-role">{{ $t('ui.projectRole') }}</FieldLabel>
+              <Select v-model="inviteRole"><SelectTrigger id="invite-role"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="contributor">{{ $t('ui.contributor') }}</SelectItem><SelectItem value="manager">{{ $t('ui.manager') }}</SelectItem></SelectContent></Select>
+            </Field>
+            <FieldError v-if="error">{{ $t(error, $t('errors.generic')) }}</FieldError>
+            <Button type="submit" :disabled="busy">{{ $t('ui.sendInvitation') }}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </header>
+    <FeedbackAlert v-if="error && !open">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
+    <p v-if="message" class="text-sm text-muted-foreground" role="status">{{ $t(message) }} <a v-if="inviteLink" :href="inviteLink" class="underline">{{ $t('ui.openDevelopmentInvitation') }}</a></p>
+    <div v-if="loading" class="text-sm text-muted-foreground" role="status">{{ $t('ui.loadingPeople') }}</div>
+    <Card as="ul" v-else class="divide-y block gap-0 py-0 shadow-none">
+      <li v-for="person in people" :key="person.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
+        <Avatar class="size-8" aria-hidden="true"><AvatarFallback class="bg-accent text-xs font-semibold text-accent-foreground">{{ person.name.slice(0, 2).toUpperCase() }}</AvatarFallback></Avatar>
+        <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium"><bdi>{{ person.name }}</bdi></p><p class="truncate text-xs text-muted-foreground"><bdi>{{ person.kind === 'agent' ? $t('agents.account') : person.email }}</bdi></p></div>
+        <Select v-if="canRole && person.role !== 'owner' && (scope === 'project' || person.kind !== 'agent')" :model-value="person.role" :disabled="busy" @update:model-value="changeRole(person, $event)">
+          <SelectTrigger :aria-label="$t('ui.personRole', { name: isolate(person.name) })" class="w-32"><SelectValue /></SelectTrigger>
+          <SelectContent v-if="scope === 'workspace'"><SelectItem value="admin">{{ $t('ui.admin') }}</SelectItem><SelectItem value="member">{{ $t('ui.member') }}</SelectItem></SelectContent>
+          <SelectContent v-else><SelectItem value="manager">{{ $t('ui.manager') }}</SelectItem><SelectItem value="contributor">{{ $t('ui.contributor') }}</SelectItem></SelectContent>
+        </Select>
+        <Badge v-else variant="secondary" class="capitalize">{{ roleText(person.role) }}</Badge>
+        <Button v-if="canRemove(person)" variant="ghost" size="sm" :disabled="busy" @click="confirmAction($t('ui.removePerson', { name: isolate(person.name) }), $t(scope === 'project' ? 'ui.removeProjectAccess' : 'ui.removeWorkspaceAccess'), () => api(base + '/people/' + person.id, { method: 'DELETE' }))">{{ $t('ui.remove') }}</Button>
+        <Button v-if="scope === 'workspace' && canRole && hasWorkspaceOwner && person.role !== 'owner' && person.kind !== 'agent' && person.id !== user?.id" variant="ghost" size="sm" :disabled="busy" @click="transferOwnership(person)">{{ $t('ui.transferOwnershipConfirm') }}</Button>
+      </li>
+    </Card>
+    <form v-if="availableAgents.length" class="flex flex-wrap items-end gap-2" @submit.prevent="grantAgent">
+      <Field class="gap-2">
+        <FieldLabel for="project-agent">{{ $t('agents.account') }}</FieldLabel>
+        <Select v-model="selectedAgent">
+          <SelectTrigger id="project-agent" class="min-w-36"><SelectValue :placeholder="$t('agents.choose')" /></SelectTrigger>
+          <SelectContent><SelectItem v-for="agent in availableAgents" :key="agent.id" :value="agent.id"><bdi>{{ agent.name }}</bdi></SelectItem></SelectContent>
+        </Select>
+      </Field>
+      <Field class="gap-2">
+        <FieldLabel for="project-agent-role">{{ $t('ui.projectRole') }}</FieldLabel>
+        <Select v-model="agentRole">
+          <SelectTrigger id="project-agent-role"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="contributor">{{ $t('ui.contributor') }}</SelectItem><SelectItem value="manager">{{ $t('ui.manager') }}</SelectItem></SelectContent>
+        </Select>
+      </Field>
+      <Button type="submit" :disabled="busy || !selectedAgent" size="sm" variant="outline">{{ $t('agents.grant') }}</Button>
+    </form>
+    <section v-if="canInvite && invites.length" class="space-y-2">
+      <h3 class="text-sm font-semibold">{{ $t('ui.pendingInvitations') }}</h3>
+      <Card as="ul" class="divide-y block gap-0 py-0 shadow-none">
+        <li v-for="invite in invites" :key="invite.id" class="flex flex-wrap items-center gap-2 p-3">
+          <div class="min-w-0 flex-1"><p class="truncate text-sm">{{ invite.email }}</p><p class="text-xs capitalize text-muted-foreground">{{ roleText(invite.role) }} · {{ timestampLabel(invite.expires_at) }}</p></div>
+          <Button variant="outline" size="sm" :disabled="busy" @click="run(async () => report(await api<InvitationResult>(base + '/invites/' + invite.id + '/resend', { method: 'POST' })))">{{ $t('ui.resend') }}</Button>
+          <Button variant="ghost" size="sm" :disabled="busy" @click="confirmAction($t('ui.revokeInvitation'), $t('ui.revokeFor', { email: isolate(invite.email) }), () => api(base + '/invites/' + invite.id, { method: 'DELETE' }))">{{ $t('ui.revoke') }}</Button>
+        </li>
+      </Card>
+    </section>
+    <section v-if="recoverable.length" class="space-y-2">
+      <h3 class="text-sm font-semibold">{{ $t('ui.projectsWithoutAManager') }}</h3>
+      <Card as="ul" class="divide-y block gap-0 py-0 shadow-none"><li v-for="id in recoverable" :key="id" class="flex flex-wrap items-center justify-between gap-2 p-3"><code class="text-xs">{{ id }}</code><Button variant="outline" size="sm" @click="recoveryProject = id; error = ''; open = true">{{ $t('ui.inviteManager') }}</Button></li></Card>
+    </section>
+    <div v-if="canInvite">
+      <Button variant="outline" size="sm" @click="loadAudit()">{{ showAudit ? $t('ui.hideAccessHistory') : $t('ui.accessHistory') }}</Button>
+      <Card as="ul" v-if="showAudit" class="mt-2 divide-y block gap-0 py-0 shadow-none">
+        <li v-for="item in audit" :key="item.id" class="flex flex-wrap justify-between gap-2 px-3 py-2 text-sm"><span class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 break-words"><span class="font-medium">{{ auditText(item.action) }}</span><bdi class="min-w-0">{{ item.subject }}</bdi><bdi v-if="item.actor_name" class="min-w-0 text-muted-foreground">{{ item.actor_name }}</bdi></span><span class="text-xs text-muted-foreground">{{ timestampLabel(item.created_at) }}</span></li>
+        <li v-if="!audit.length" class="p-3 text-sm text-muted-foreground">{{ $t('ui.noAccessChangesYet') }}</li>
+      </Card>
+    </div>
+    <AlertDialog v-model:open="confirmationOpen">
+      <AlertDialogContent @close-auto-focus="restoreConfirmationFocus">
+        <AlertDialogHeader><AlertDialogTitle>{{ confirm?.title }}</AlertDialogTitle><AlertDialogDescription>{{ confirm?.description }}</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{{ $t('ui.cancel') }}</AlertDialogCancel>
+          <AlertDialogAction @click="applyConfirmed">{{ $t('ui.confirm') }}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </section>
+</template>

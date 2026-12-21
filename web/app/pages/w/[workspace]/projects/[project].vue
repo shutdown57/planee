@@ -1,0 +1,250 @@
+<script setup lang="ts">
+import { Card } from '~/components/ui/card'
+import { Field, FieldLabel } from '~/components/ui/field'
+import { Archive, ChartGantt, LayoutGrid, List, MessageSquare, Plus, Users } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import { Badge } from '~/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
+import { Input } from '~/components/ui/input'
+import { Textarea } from '~/components/ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { priorities, stages, type Person, type Project, type ProjectTasks, type Task, type Conversation } from '~/lib/types'
+
+const { dateLabel } = usePlaneeFormats()
+const route = useRoute()
+const router = useRouter()
+const { notifications, projectVersion } = usePlanee()
+const wid = computed(() => String(route.params.workspace))
+const pid = computed(() => String(route.params.project))
+const base = computed(() => `/workspaces/${wid.value}/projects/${pid.value}`)
+const project = ref<Project>()
+const people = ref<Person[]>([])
+const lead = computed(() => people.value.find(person => person.id === project.value?.lead_id))
+const leadBusy = ref(false)
+const model = ref<ProjectTasks>({tasks:[], dependencies:[], milestones:[]})
+const loading = ref(true)
+const failure = ref('')
+const error = ref('')
+const assignee = ref('all')
+const priority = ref('all')
+const label = ref('all')
+const labels = computed(() => [...new Set(model.value.tasks.flatMap(task => task.labels))].sort())
+const showArchived = ref(false)
+const creating = ref(false)
+const creationStatus = ref<Task['status']>('todo')
+const editId = computed(() => typeof route.query.task === 'string' ? route.query.task : undefined)
+const activeView = computed(() => ['gantt','list','chat','people'].includes(String(route.query.view)) ? String(route.query.view) : 'board')
+const helpTopic = computed(() => ({
+  gantt: 'schedule', chat: 'messages', people: 'people', list: 'tasks', board: 'tasks',
+} as const)[activeView.value as 'gantt' | 'chat' | 'people' | 'list' | 'board'])
+const helpSection = computed(() => ({
+  gantt: 'dates', chat: 'project-chat', people: 'invite', list: 'details', board: 'board',
+} as const)[activeView.value as 'gantt' | 'chat' | 'people' | 'list' | 'board'])
+const chatId = ref('')
+const chatStatus = ref<'loading' | 'ready' | 'unavailable' | 'failed'>('loading')
+const chatError = ref('')
+const chatAttempt = ref(0)
+const settings = reactive({ name:'', description:'', archived:false })
+const visible = computed(() => model.value.tasks.filter(task => (showArchived.value ? task.archived : !task.archived)
+  && (assignee.value === 'all' || (task.assignee_id || 'none') === assignee.value)
+  && (priority.value === 'all' || task.priority === priority.value)
+  && (label.value === 'all' || task.labels.includes(label.value.slice('label:'.length)))))
+const readonly = computed(() => Boolean(project.value?.archived))
+
+function changeView(view: unknown) {
+  if (typeof view === 'string') void router.replace({ query:{ ...route.query, view:view === 'board' ? undefined : view } })
+}
+
+async function load(path: string, signal?: AbortSignal) {
+  const [detail, work, members] = await Promise.all([
+    api<Project>(path, { signal }), api<ProjectTasks>(path + '/tasks', { signal }), api<Person[]>(path + '/people', { signal }),
+  ])
+  if (signal?.aborted || path !== base.value) return
+  project.value = detail
+  model.value = work
+  people.value = members
+  Object.assign(settings, { name:detail.name, description:detail.description, archived:detail.archived })
+}
+watch(base, async (path, _, onCleanup) => {
+  const abort = new AbortController()
+  onCleanup(() => abort.abort())
+  loading.value = true
+  project.value = undefined
+  failure.value = ''
+  chatId.value = ''
+  creating.value = false
+  showArchived.value = false
+  assignee.value = 'all'; priority.value = 'all'; label.value = 'all'
+  try { await load(path, abort.signal) }
+  catch (e) { if (!abort.signal.aborted) failure.value = errorKey(e) }
+  finally { if (!abort.signal.aborted) loading.value = false }
+}, { immediate:true })
+
+watch([activeView, base, chatAttempt], async ([view, path], _, onCleanup) => {
+  chatId.value = ''
+  chatStatus.value = 'loading'
+  chatError.value = ''
+  if (view !== 'chat') return
+
+  const abort = new AbortController()
+  onCleanup(() => abort.abort())
+  try {
+    const result = await api<Conversation[]>(`/workspaces/${wid.value}/chats`, { signal: abort.signal })
+    if (abort.signal.aborted || path !== base.value) return
+    chatId.value = result.find(item => item.project_id === pid.value)?.id || ''
+    chatStatus.value = chatId.value ? 'ready' : 'unavailable'
+  } catch (e) {
+    if (abort.signal.aborted || path !== base.value) return
+    chatError.value = errorKey(e)
+    chatStatus.value = 'failed'
+  }
+}, { immediate: true })
+
+watch(() => notifications.value[0], (item) => {
+  if (item?.project_id !== pid.value || item.kind === 'chat' || loading.value) return
+  if (item.kind === 'invitation_accepted') void loadPeople()
+  else void refresh()
+})
+
+async function refresh() {
+  try { model.value = await api<ProjectTasks>(base.value + '/tasks') }
+  catch (e) { error.value = errorKey(e) }
+}
+async function loadPeople() {
+  const path = base.value
+  try {
+    const updated = await api<Person[]>(path + '/people')
+    if (path === base.value) people.value = updated
+  } catch (e) { error.value = errorKey(e) }
+}
+async function refreshPeopleAndLead() {
+  const path = base.value
+  try {
+    const [detail, members] = await Promise.all([api<Project>(path), api<Person[]>(path + '/people')])
+    if (path !== base.value) return
+    if (project.value) project.value.lead_id = detail.lead_id
+    people.value = members
+  } catch (err) { error.value = errorKey(err) }
+}
+async function saveLead(value: unknown) {
+  if (typeof value !== 'string' || !project.value || leadBusy.value) return
+  const path = base.value
+  leadBusy.value = true
+  error.value = ''
+  try {
+    const result = await api<Project>(path + '/lead', { method: 'PUT', body: { lead_id: value === 'none' ? null : value } })
+    if (path === base.value && project.value) project.value.lead_id = result.lead_id
+  } catch (err) { error.value = errorKey(err) }
+  finally { leadBusy.value = false }
+}
+function create(status: Task['status'] = 'todo') {
+  creationStatus.value = status
+  creating.value = true
+  void loadPeople()
+}
+function edit(id: string) {
+  creating.value = false
+  void loadPeople()
+  void router.replace({ query:{ ...route.query, task:id } })
+}
+function closeTask() {
+  creating.value = false
+  if (route.query.task) void router.replace({ query:{ ...route.query, task:undefined } })
+}
+async function mutate(path: string, method: string, body: unknown) {
+  error.value = ''
+  try { await api(base.value + path, { method, body }); await refresh() }
+  catch (e) { error.value = errorKey(e); await refresh() }
+}
+function move(task: Task, status: Task['status'], before?: string) {
+  return mutate('/tasks/' + task.id + '/move', 'POST', { status, before_id:before, version:task.version })
+}
+function patchDates(task: Task, start: string, finish: string) {
+  return mutate('/tasks/' + task.id, 'PUT', { ...task, start_date:start, finish_date:finish })
+}
+async function saveSettings(archived = settings.archived) {
+  error.value = ''
+  try {
+    const result = await api<Project>(base.value, { method:'PATCH', body:{ ...settings, archived } })
+    project.value = { ...result, role:project.value?.role }
+    settings.archived = result.archived
+    projectVersion.value++
+  } catch (e) { error.value = errorKey(e) }
+}
+</script>
+
+<template>
+  <div class="page-content project-page">
+    <p v-if="loading" class="loading-panel" role="status">{{ $t('ui.loadingProject') }}</p>
+    <FeedbackAlert v-else-if="failure">{{ $t(failure, $t('errors.generic')) }}</FeedbackAlert>
+    <template v-else-if="project">
+      <div class="page-heading">
+        <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 class="page-title break-words"><bdi>{{ project.name }}</bdi></h1><Badge v-if="project.archived" variant="secondary">{{ $t('ui.archived') }}</Badge></div><p v-if="project.description" class="page-subtitle whitespace-pre-wrap"><bdi>{{ project.description }}</bdi></p><p v-if="lead" class="page-subtitle">{{ $t('agents.projectLead') }} · <bdi>{{ lead.name }}</bdi></p></div>
+        <Button v-if="!readonly" class="primary-action" @click="create()"><Plus :size="17" aria-hidden="true" /> {{ $t('ui.newTask') }}</Button>
+      </div>
+      <Tabs :model-value="activeView" class="mb-5" @update:model-value="changeView">
+        <div class="project-viewbar">
+          <TabsList class="h-auto w-fit max-w-full flex-wrap justify-start">
+          <TabsTrigger value="board"><LayoutGrid :size="15" aria-hidden="true" /> {{ $t('ui.kanban') }}</TabsTrigger>
+          <TabsTrigger value="gantt"><ChartGantt :size="15" aria-hidden="true" /> {{ $t('ui.gantt') }}</TabsTrigger>
+          <TabsTrigger value="list"><List :size="15" aria-hidden="true" /> {{ $t('ui.list') }}</TabsTrigger>
+          <TabsTrigger value="chat"><MessageSquare :size="15" aria-hidden="true" /> {{ $t('ui.chat') }}</TabsTrigger>
+          <TabsTrigger value="people"><Users :size="15" aria-hidden="true" /> {{ $t('ui.people') }}</TabsTrigger>
+          </TabsList>
+          <ContextHelp :topic="helpTopic" :section="helpSection" />
+        </div>
+        <TabsContent :value="activeView" class="mt-3">
+      <FeedbackAlert v-if="error" class="mb-4">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
+      <div v-if="activeView === 'board' || activeView === 'list'" class="project-filters">
+        <Select v-model="assignee"><SelectTrigger :aria-label="$t('ui.filterByAssignee')" class="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allAssignees') }}</SelectItem><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent></Select>
+        <Select v-model="priority"><SelectTrigger :aria-label="$t('ui.filterByPriority')" class="w-36 capitalize"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allPriorities') }}</SelectItem><SelectItem v-for="item in priorities" :key="item" :value="item" class="capitalize">{{ $t('priority.' + item) }}</SelectItem></SelectContent></Select>
+        <Select v-if="labels.length" v-model="label"><SelectTrigger :aria-label="$t('ui.filterByLabel')" class="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allLabels') }}</SelectItem><SelectItem v-for="item in labels" :key="item" :value="'label:' + item">{{ item }}</SelectItem></SelectContent></Select>
+        <Button v-if="activeView === 'list'" size="sm" variant="ghost" :aria-pressed="showArchived" @click="showArchived = !showArchived"><Archive :size="15" aria-hidden="true" /> {{ showArchived ? $t('ui.showActive') : $t('ui.showArchived') }}</Button>
+      </div>
+      <TaskBoard v-if="activeView === 'board'" :tasks="visible.filter(t => !t.archived)" :people="people" :readonly="readonly" @edit="edit" @create="create" @move="move" />
+      <LazyProjectGantt v-else-if="activeView === 'gantt'" :tasks="model.tasks" :dependencies="model.dependencies" :milestones="model.milestones" :base="base" :readonly="readonly" @edit="edit" @patch-dates="patchDates" @changed="refresh" />
+      <section v-else-if="activeView === 'list'" :aria-label="$t('ui.projectTasks')">
+        <EmptyState v-if="!visible.length" :title="$t(showArchived ? 'ui.noArchivedTasks' : 'ui.noMatchingTasks')"><template #icon><List /></template></EmptyState>
+        <Card as="ul" v-else class="divide-y block gap-0 py-0 shadow-none">
+          <li v-for="task in visible" :key="task.id" class="flex flex-wrap items-center gap-2 px-4 py-3">
+            <Button variant="link" class="h-auto min-w-0 flex-1 justify-start p-0 text-start text-card-foreground" type="button" @click="edit(task.id)"><bdi class="truncate">{{ task.title }}</bdi></Button>
+            <span class="text-xs font-medium [color:var(--item-status)]" :class="stages.find(stage => stage.id === task.status)?.color">{{ $t('status.' + task.status) }}</span>
+            <span v-if="task.finish_date" class="text-xs text-muted-foreground">{{ dateLabel(task.finish_date) }}</span>
+          </li>
+        </Card>
+      </section>
+      <ChatThread v-else-if="activeView === 'chat' && chatId" :key="chatId" :workspace="wid" :conversation="chatId" :title="project.name" :readonly="readonly" />
+      <section v-else-if="activeView === 'people'" class="max-w-3xl space-y-7">
+        <MembershipPanel :base="base" scope="project" :role="project.role || 'contributor'" @changed="refreshPeopleAndLead" />
+        <Field v-if="project.role === 'manager' && !readonly" class="max-w-60 gap-2">
+          <FieldLabel for="project-lead">{{ $t('agents.projectLead') }}</FieldLabel>
+          <Select :model-value="project.lead_id || 'none'" :disabled="leadBusy" @update:model-value="saveLead">
+            <SelectTrigger id="project-lead"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent>
+          </Select>
+        </Field>
+        <form v-if="project.role === 'manager'" class="space-y-3 border-t pt-6" @submit.prevent="saveSettings()">
+          <h2 class="min-w-0 break-words text-base font-semibold">{{ $t('ui.projectSettings') }}</h2>
+          <Field class="gap-2"><FieldLabel for="edit-project-name">{{ $t('ui.projectName') }}</FieldLabel><Input dir="auto" id="edit-project-name" v-model="settings.name" required /></Field>
+          <Field class="gap-2"><FieldLabel for="edit-project-description">{{ $t('ui.description') }}</FieldLabel><Textarea dir="auto" id="edit-project-description" v-model="settings.description" /></Field>
+          <div class="flex flex-wrap gap-2"><Button type="submit">{{ $t('ui.saveSettings') }}</Button><Button type="button" variant="outline" @click="saveSettings(!settings.archived)">{{ settings.archived ? $t('ui.restoreProject') : $t('ui.archiveProject') }}</Button></div>
+        </form>
+      </section>
+      <template v-else-if="activeView === 'chat'">
+        <p v-if="chatStatus === 'loading'" class="loading-panel" role="status">{{ $t('ui.loadingProjectChat') }}</p>
+        <div v-else class="space-y-3">
+          <FeedbackAlert v-if="chatStatus === 'failed'">{{ $t(chatError, $t('errors.generic')) }}</FeedbackAlert>
+          <EmptyState v-else :title="$t('ui.conversationUnavailable')"><template #icon><MessageSquare /></template></EmptyState>
+          <Button variant="outline" @click="chatAttempt++">{{ $t('ui.retry') }}</Button>
+        </div>
+      </template>
+        </TabsContent>
+      </Tabs>
+      <TaskSheet :base="base" :task-id="editId" :people="people" :status="creationStatus" :open="creating || !!editId" :readonly="readonly" @close="closeTask" @saved="refresh" />
+    </template>
+  </div>
+</template>
+
+<style scoped>
+h2 { overflow-wrap: anywhere; text-wrap: balance; }
+</style>

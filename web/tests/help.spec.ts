@@ -1,0 +1,166 @@
+import { readFileSync } from 'node:fs'
+import { AxeBuilder } from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+import { helpResourcePath } from '../app/help/catalog'
+
+test('signed-out users cannot access Help or its private files', async ({ page, request }) => {
+  for (const path of ['/help', '/help/agents', '/help/unknown-article', '/HELP/agents']) {
+    const response = await request.get(path, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(302)
+    expect(response.headers().location).toBe('/login')
+    expect(response.headers()['cache-control']).toContain('no-store')
+  }
+  for (const method of ['GET', 'HEAD']) {
+    for (const file of ['en.json', 'fa.json', 'SKILL.md', 'openapi.json']) {
+      const response = await request.fetch(helpResourcePath + file, { method })
+      expect(response.status(), method + ' ' + file).toBe(401)
+      expect(response.headers()['cache-control']).toContain('no-store')
+    }
+  }
+  const legacy = ['SKILL.CFEtT8lV.md', 'openapi.D9lm4IjY.json']
+  for (const file of legacy) expect((await request.get('/_nuxt/' + file)).status()).toBe(404)
+
+  await page.goto('/help/agents#connect')
+  await expect(page).toHaveURL(url => url.pathname === '/login')
+  for (const path of ['/login', '/invite', '/reset']) {
+    await page.goto(path)
+    await expect(page.getByRole('main')).toBeVisible()
+    await expect(page.getByRole('link', { name: /help/i })).toHaveCount(0)
+  }
+})
+
+test.describe('authenticated Help Center', () => {
+  const password = 'Planee help browser test password!'
+  const invitation = process.env.PLANEE_TEST_HELP_OWNER_LINK
+  let cookies: Awaited<ReturnType<import('@playwright/test').BrowserContext['cookies']>>
+  test.skip(!invitation, 'Set PLANEE_TEST_HELP_OWNER_LINK to a fresh bootstrap invitation.')
+
+  test.beforeAll(async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL })
+    try {
+      const page = await context.newPage()
+      await page.goto(invitation!)
+      await page.getByLabel('Your name').fill('Help test owner')
+      await page.getByLabel('Create a password').fill(password)
+      await page.getByRole('button', { name: 'Accept invitation' }).click()
+      await expect(page).toHaveURL(/\/w\//)
+      cookies = await context.cookies()
+    } finally {
+      await context.close()
+    }
+  })
+
+  test.beforeEach(async ({ context }) => { await context.addCookies(cookies) })
+
+  test('signed-in help loads deep links, guides, and original downloads', async ({ page }) => {
+    await page.goto('/help/agents#connect')
+    await expect(page.getByRole('heading', { name: 'Connect a coding agent', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Register MCP and verify the account' })).toBeFocused()
+    await expect(page.getByRole('link', { name: 'Return to Planee' })).toHaveAttribute('href', '/')
+    for (const [topic, file, source] of [
+      ['skill', 'SKILL.md', 'skills/planee/SKILL.md'],
+      ['agent-reference', 'openapi.json', 'api/openapi.json'],
+    ]) {
+      await page.goto('/help/' + topic)
+      const link = page.getByRole('link', { name: 'Download ' + file })
+      await expect(link).toHaveAttribute('download', file)
+      const href = await link.getAttribute('href')
+      const response = await page.context().request.get(href!)
+      expect(response.ok()).toBe(true)
+      expect(response.headers()['cache-control']).toContain('no-store')
+      expect(await response.body()).toEqual(readFileSync(new URL('../../' + source, import.meta.url)))
+    }
+    await page.goto('/help/unknown-article')
+    await expect(page.getByRole('heading', { name: 'Help article not found' })).toBeVisible()
+    await page.getByRole('link', { name: 'All help topics' }).click()
+    await expect(page.getByRole('heading', { name: 'Help Center', exact: true })).toBeVisible()
+  })
+
+  test('Persian and English search, keyboard focus, and mobile reflow', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto('/help')
+    const field = page.getByRole('searchbox', { name: 'Search help' })
+    await field.fill('SKILL.md')
+    await field.press('Enter')
+    await expect(page).toHaveURL(/\?q=SKILL.md$/)
+    await expect(page.getByRole('link', { name: /Use the Planee skill/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Language', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'فارسی' }).click()
+    await expect(page).toHaveURL(/\?q=SKILL.md$/)
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fa-IR')
+    const persian = page.getByRole('searchbox', { name: 'جست‌وجوی راهنما' })
+    await persian.fill('نقطه‌عطف')
+    await persian.press('Enter')
+    await page.getByRole('link', { name: /زمان‌بندی کار با گانت/ }).click()
+    await expect(page).toHaveURL(/\/help\/schedule#milestone$/)
+    await expect(page.getByRole('heading', { name: 'ساخت و ویرایش نقطهٔ عطف' })).toBeFocused()
+    await page.getByRole('button', { name: 'زبان', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'English' }).click()
+    await expect(page).toHaveURL(/\/help\/schedule#milestone$/)
+    await expect(page.getByRole('heading', { name: 'Create and edit a milestone' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.goto('/help?q=unfindableexample')
+    await expect(page.getByRole('status')).toContainText('No help articles matched')
+  })
+
+  for (const locale of ['en-US', 'fa-IR']) {
+    test('help pages pass accessibility checks in ' + locale, async ({ browser, baseURL, page: signedIn }) => {
+      const storageState = await signedIn.context().storageState()
+      storageState.cookies = storageState.cookies.filter(cookie => cookie.name !== 'planee_locale')
+      const context = await browser.newContext({ baseURL, locale, storageState, viewport: { width: 360, height: 800 } })
+      try {
+        const page = await context.newPage()
+        for (const path of ['/help', '/help/agent-reference', '/help/agents']) {
+          await page.goto(path)
+          await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+          await expect(page.locator('html')).toHaveAttribute('lang', locale)
+          const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+          expect(results.violations, path).toEqual([])
+          expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360)
+        }
+      } finally {
+        await context.close()
+      }
+    })
+  }
+
+  test('revoked sessions lose access and Back cannot restore the article', async ({ page, browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL })
+    try {
+      const me = await page.context().request.get('/api/v1/auth/me')
+      const { email } = await me.json()
+      const separate = await context.newPage()
+      await separate.goto('/login')
+      await separate.getByLabel('Email', { exact: true }).fill(email)
+      await separate.getByLabel('Password', { exact: true }).fill(password)
+      await separate.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await expect(separate.getByRole('link', { name: 'Help', exact: true })).toBeVisible()
+      await separate.goto('/help/agents')
+      await expect(separate.getByRole('heading', { name: 'Connect a coding agent', exact: true })).toBeVisible()
+      await separate.goto('/help/skill')
+      await expect(separate.getByRole('heading', { name: 'Use the Planee skill', exact: true })).toBeVisible()
+      const session = await context.cookies()
+      const logout = await context.request.post('/api/v1/auth/logout', { headers: { Origin: new URL(baseURL!).origin } })
+      expect(logout.status()).toBe(204)
+      // Replay the original cookie to verify server-side revocation independently of cookie clearing.
+      await context.addCookies(session)
+      for (const file of ['en.json', 'fa.json', 'SKILL.md', 'openapi.json']) {
+        expect((await context.request.get(helpResourcePath + file)).status()).toBe(401)
+      }
+      await separate.goBack()
+      await expect(separate).toHaveURL(/\/login$/)
+      await expect(separate.getByRole('heading', { name: 'Connect a coding agent', exact: true })).toHaveCount(0)
+    } finally {
+      await context.close()
+    }
+  })
+
+  test('a failed protected content request exposes no article', async ({ page }) => {
+    await page.route('**' + helpResourcePath + 'en.json', route => route.fulfill({ status: 503 }))
+    await page.goto('/help/agents')
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Connect a coding agent', exact: true })).toHaveCount(0)
+  })
+})

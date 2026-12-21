@@ -1,0 +1,88 @@
+# Planee
+
+Planee is an invitation-based project manager. Each project has Kanban, Gantt, List, and Chat. My Tasks combines assignments from the projects you belong to.
+
+## Run locally
+
+You need Docker with Compose. From the repository root:
+
+```sh
+make dev
+docker compose exec -T api planee bootstrap \
+  -workspace "My workspace" -owner "owner@example.test"
+```
+
+Open the printed link to create the first account. The app is served at [http://127.0.0.1:4300](http://127.0.0.1:4300). Use the exact origin configured in `PUBLIC_ORIGIN`.
+
+Create a project, invite a teammate to the workspace, and have them accept. Then open the project's **People** tab and send that teammate a project invitation. The local stack logs invitation and reset links when SMTP is unset. Keep development mode and its logs on your machine.
+
+```sh
+make logs    # API and proxy logs
+make stop    # stop services and preserve PostgreSQL data
+```
+
+## Manage all workspaces as a Platform Admin
+
+After the account has accepted an invitation and set its password, grant access from the Planee host:
+
+```sh
+docker compose exec -T api planee platform-admin grant --email "admin@example.com"
+```
+
+The account uses its existing password. Reload Planee to see the **Platform Admin** label and all workspaces in the workspace switcher. Use **Workspace settings** to manage the workspace, members, ownership, and access history. Private projects still require a project invitation, and direct messages are limited to their participants.
+
+To revoke the global grant, run the same command with `revoke` in place of `grant`. It takes effect on the next API request. Existing workspace and project memberships keep their local permissions. The CLI records grant and revoke changes in the platform audit table.
+
+## Connect coding agents
+
+Use the [Planee agent setup guide](docs/agents.md) to connect Codex and Claude Code, link a repository to a project, and install the [Planee skill](skills/planee/SKILL.md).
+
+## Components and data
+
+- `api/` contains the Go Fiber app, Casbin policies, Goose SQL migrations, and sqlc queries. Its HTTP contract is in [OpenAPI](api/openapi.json).
+- `web/` contains the Nuxt, shadcn-vue, and Tailwind client. Nuxt generates static assets, which NGINX serves alongside the API. DHTMLX Gantt Community Edition renders the timeline in the browser.
+- PostgreSQL stores sessions, invitations, project memberships, tasks, notifications, and chat history. Valkey Pub/Sub wakes API instances when the PostgreSQL outbox is ready. A database reconciliation loop recovers unread events and messages if the broker is interrupted.
+- Project dates are inclusive calendar dates. A finish-to-start conflict is flagged when a successor starts on or before its predecessor's finish. Edit the dates to resolve it. Kanban, Gantt, List, and My Tasks share task data.
+
+The same-origin browser API uses a secure session cookie under HTTPS. The notification stream is `GET /api/v1/events`. Load the inbox first, then pass its cursor as `after`. Reconnects send `Last-Event-ID`. The event types are `ready`, `notification`, `cursor`, `reset`, `limit`, and `session-ended`.
+
+Chat connects to `/api/v1/chat/ws`. Send a `subscribe` frame with `conversation_id` and `after`. Send a `send` frame with `conversation_id`, `client_id`, and `body`. The server confirms subscription with `subscribed`, streams ordered `messages`, and returns an `ack` after commit. Reuse the same `client_id` on retry. Load history or recover a gap through `GET /api/v1/workspaces/{workspace}/chats/{chat}/messages` with `before` or `after`.
+
+## Personal settings and language support
+
+Open **Settings** from the account menu in the sidebar to choose Light, Dark or System and switch between English and Persian. Appearance starts in Light and your selections are saved in this browser. The language menu is also available in the workspace header and on sign-in, invitation and reset pages. The browser language sets the initial preference. A cookie remembers manual selections on that browser, and switching languages preserves the current URL. [Nuxt i18n language switching](https://i18n.nuxtjs.org/docs/guide/lang-switcher)
+
+Persian uses right-to-left navigation, a bundled Vazirmatn font, Persian numerals, and the Solar Hijri calendar. Task and milestone forms convert the entered date to the same Gregorian ISO date used by the API. Invitation and password reset emails include both languages so recipients can use them before selecting a preference. [W3C guidance on right-to-left interfaces](https://www.w3.org/International/questions/qa-html-dir.html) · [DHTMLX Gantt RTL mode](https://docs.dhtmlx.com/gantt/guides/rtl-mode/)
+
+Keep the English and Persian catalogs in [web/i18n/locales](web/i18n/locales) synchronized when adding UI copy. Use the API problem code for translated errors. The browser suite checks message keys and interpolation parameters in both catalogs.
+
+Use the local shadcn-vue primitives for buttons, form controls, menus, dialogs, cards, feedback, and chat bubbles. The Kanban layout and drag operations, DHTMLX Gantt timeline, and Solar Hijri date conversion are application features composed with those primitives.
+
+## In-app help
+
+After signing in, open **Help** in Planee or visit `/help` on your instance. The English and Persian guides and their downloads require a valid session. See the [help coverage inventory](docs/help-coverage.md) when changing a user-facing workflow, role, or agent tool.
+
+## Verify changes
+
+```sh
+cd web && npm ci && cd ..
+make check
+```
+
+For API integration tests, set `PLANEE_TEST_DATABASE_URL` to a disposable PostgreSQL 19 database that has already run the migrations, then run `cd api && go test -race ./...`. The test creates its own workspace data.
+
+For the browser test, start the local stack, install Chromium with `cd web && npx playwright install chromium`, and run:
+
+```sh
+PLANEE_TEST_OWNER_LINK=$(docker compose exec -T api planee bootstrap \
+  -workspace "Browser test" -owner "browser-test-$(date +%s)@example.test") \
+  npm --prefix web run test:e2e
+```
+
+`PLANEE_TEST_ORIGIN` defaults to `http://127.0.0.1:4300`. Set it if using a different origin. Use a fresh owner invitation for every run. Set `PLANEE_TEST_FA_OWNER_LINK` to a second fresh owner invitation to include the Persian scheduling and RTL workflow. Set `PLANEE_TEST_AGENT_OWNER_LINK` to another fresh owner invitation to include the agent provisioning and project access workflow. Set `PLANEE_TEST_HELP_OWNER_LINK` to a fresh owner invitation to include signed-in Help Center and session revocation checks.
+
+## Pilot deployment
+
+Set `PLANEE_DEV=0`, configure the public HTTPS origin and SMTP with STARTTLS, and set a managed database password. The local Compose profile binds to loopback. Put an HTTPS ingress in front of it and preserve the SSE flushing and WebSocket upgrade settings from [the NGINX configuration](deployments/nginx.conf). Run Goose as a one-shot migration before starting the API containers.
+
+The API exposes internal `/healthz`, `/readyz`, and `/metrics` endpoints. The reverse proxy forwards the health endpoints. Keep metrics on the internal network. Monitor SSE and chat connections, rejected connections, and the age and depth of the outbox. Back up PostgreSQL and verify a restore in an isolated database before inviting pilot users. Set up SMTP and test real delivery before the pilot.

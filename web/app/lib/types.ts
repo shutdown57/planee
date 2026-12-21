@@ -1,0 +1,76 @@
+export interface User { id: string; email: string; name: string }
+export interface SessionUser extends User { platform_admin: boolean }
+export interface Person extends User { role: string; kind?: 'human' | 'agent' }
+export interface Workspace { id: string; name: string; role: 'owner' | 'admin' | 'member' | null }
+export interface Project {
+  id: string
+  name: string
+  workspace_id: string
+  description: string
+  archived: boolean
+  lead_id: string | null
+  role?: 'manager' | 'contributor'
+}
+export interface Task {
+  id: string
+  project_id: string
+  project_name?: string
+  workspace_id?: string
+  title: string
+  description: string
+  status: 'todo' | 'progress' | 'blocked' | 'done'
+  priority: 'none' | 'low' | 'medium' | 'high'
+  assignee_id: string | null
+  labels: string[]
+  start_date: string | null
+  finish_date: string | null
+  rank: number
+  version: number
+  archived: boolean
+}
+export interface Dependency { predecessor_id: string; successor_id: string }
+export interface Milestone { id: string; title: string; date: string }
+export interface ProjectTasks { tasks: Task[]; dependencies: Dependency[]; milestones: Milestone[] }
+export interface TaskEntry { id: number; actor_name: string; kind: 'activity' | 'comment'; body: string; created_at: string }
+export interface Notification {
+  sequence: number
+  kind: string
+  body: string
+  link: string
+  project_id: string | null
+  workspace_id: string
+  conversation_id: string | null
+  read_at: string | null
+  created_at: string
+}
+export interface NotificationPage { items: Notification[]; cursor: number; next_before: number }
+export interface Conversation { id: string; title: string; project_id: string | null; unread: boolean }
+export interface Message {
+  conversation_id: string
+  sequence: number
+  client_id: string
+  sender_id: string
+  sender_name: string
+  body: string
+  created_at: string
+}
+export interface Invitation { id: string; email: string; role: string; expires_at: string }
+export interface InvitationResult { id: string; email_sent: boolean; development_link?: string }
+
+export const stages = [
+  { id: 'todo', color: 'slate' },
+  { id: 'progress', color: 'blue' },
+  { id: 'blocked', color: 'amber' },
+  { id: 'done', color: 'green' },
+] as const
+
+export const priorities = ['none', 'low', 'medium', 'high'] as const
+
+export function todayCalendarDate() {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(value => String(value).padStart(2, '0')).join('-')
+}
+
+export function projectPath(wid: string, pid: string) {
+  return `/w/${wid}/projects/${pid}`
+}

@@ -1,0 +1,185 @@
+/* Hallmark · v2.0.0 · theme: Glassmorphism (by request) · genre: modern-minimal · shape: app screen · signature: Kanban task lanes · redesign: full */
+/* Hallmark critique · Frost belongs on navigation. Solid work surfaces and visible status labels keep tasks readable. */
+/* Hallmark · answered F18 · Sign-in labels use one line and sit beside full-size input controls. */
+/* Hallmark · finish-review: in-thread · mobile filter spacing, card density and Gantt overflow resolved */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./tokens.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-interface);
+  --color-scrim: var(--scrim);
+  --color-chrome-edge: var(--chrome-edge);
+  --color-on-destructive: var(--on-destructive);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-solid: var(--destructive-solid);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+h1, h2, h3, h4 { min-width: 0; overflow-wrap: break-word; }
+
+@layer base {
+  * { @apply border-border; }
+  html, body { overflow-x: clip; }
+  body { @apply bg-background text-foreground antialiased; }
+  html { scrollbar-color: var(--chrome-edge) var(--background); }
+  ::selection { @apply bg-primary text-primary-foreground; }
+  :where(h1, h2) { text-wrap: balance; }
+  :where(a, button, input, textarea, select):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  button:enabled, [role=menuitem] { cursor: pointer; }
+}
+
+@layer components {
+  .brand { @apply text-xl font-semibold tracking-tight; }
+  .brand-mark { @apply inline-grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground; }
+  .workspace-canvas, .help-canvas {
+    background: linear-gradient(145deg, var(--canvas-tint), var(--background) 36rem);
+  }
+  .frosted-chrome, [data-sidebar="sidebar"].workspace-sidebar {
+    background-color: var(--chrome-solid);
+    border-color: var(--chrome-edge);
+  }
+  .topbar {
+    @apply flex min-h-14 shrink-0 items-center gap-0.5 border-b sm:gap-2;
+    padding-inline: var(--page-gutter);
+  }
+  .topbar :is([data-slot="button"], [data-sidebar="trigger"]) { min-block-size: 2.75rem; }
+  .topbar :is([data-sidebar="trigger"], .topbar-icon) { min-inline-size: 2.75rem; }
+  .topbar-title { @apply min-w-0 flex-1 truncate text-sm font-medium; }
+  .topbar-help-label { @apply sr-only sm:not-sr-only; }
+  .page-actions { @apply flex flex-wrap items-center gap-2 sm:gap-3; }
+  .page-actions :is([data-slot="button"], [data-slot="dialog-trigger"]),
+  .primary-action { min-block-size: 2.75rem; }
+  .project-viewbar { @apply flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2; }
+  .project-viewbar [role="tab"] { min-block-size: 2.75rem; }
+  .project-filters { @apply mb-3 flex min-w-0 flex-wrap items-center gap-2; }
+  .project-filters [data-slot="select-trigger"] { @apply min-w-0 max-w-full; }
+  @media (max-width: 36rem) {
+    .project-filters [data-slot="select-trigger"] { flex: 1 1 8rem; }
+  }
+  .project-page { container: project / inline-size; }
+  .page-heading > :first-child { min-inline-size: 0; }
+  .loading-panel {
+    @apply flex min-h-24 items-center gap-3 rounded-xl border bg-card p-4 text-sm text-muted-foreground;
+  }
+  .page-content {
+    @apply mx-auto w-full max-w-[96rem] py-5 sm:py-7;
+    padding-inline: var(--page-gutter);
+  }
+  .page-heading { @apply mb-4 flex flex-wrap items-start justify-between gap-3 sm:mb-5; }
+  .page-title { @apply min-w-0 break-words text-[1.75rem] leading-tight font-semibold tracking-tight sm:text-[2rem]; text-wrap: balance; }
+  .page-subtitle { @apply mt-2 max-w-2xl text-sm text-muted-foreground; }
+  .feature-icon { @apply grid size-10 place-items-center rounded-lg bg-accent text-primary; }
+  .notification-dot { @apply absolute end-1 top-1 size-2 rounded-full border border-card bg-destructive; }
+  .board-grid { @apply grid grid-cols-[minmax(0,1fr)] items-stretch gap-3; }
+  .board-column {
+    @apply flex min-w-0 flex-col gap-2 rounded-xl border p-2.5;
+    background-color: var(--lane);
+  }
+  .column-header { @apply flex min-h-9 items-center gap-2 px-1; }
+  .column-header h2 { @apply min-w-0 break-words text-sm font-semibold; color: var(--item-status); }
+  .column-count { @apply flex-1 text-xs tabular-nums text-muted-foreground; }
+  .task-title { overflow-wrap: anywhere; }
+  .status-dot { @apply inline-block size-2 shrink-0 rounded-full; background: var(--item-status); }
+  .slate { --item-status: var(--status-todo); }
+  .blue { --item-status: var(--status-progress); }
+  .amber { --item-status: var(--status-blocked); }
+  .green { --item-status: var(--status-done); }
+  .task-card { @apply min-w-0 rounded-lg border bg-card; }
+  .drop-highlight { @apply ring-2 ring-ring; }
+  .priority-high { @apply border-destructive text-destructive; background: var(--danger-tint); }
+  .priority-medium { @apply border-warning-border bg-warning-bg text-warning; }
+  .priority-low { border-color: var(--status-progress); color: var(--status-progress); background: var(--progress-tint); }
+  .gantt-panel { @apply h-[27rem] w-full overflow-hidden rounded-lg border bg-card; }
+  .chat-thread { @apply flex min-h-80 min-w-0 flex-col overflow-hidden rounded-lg border bg-card; }
+  .chat-messages { @apply flex h-[min(51vh,31rem)] flex-col overflow-y-auto p-4; }
+  .chat-message { @apply flex flex-col items-start gap-1; }
+  .chat-message.mine { @apply items-end; }
+  .auth-background { background: radial-gradient(ellipse at 50% 10%, var(--canvas-tint) 0%, var(--background) 67%); }
+}
+
+@container project (min-width: 29rem) {
+  .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container project (min-width: 58.25rem) {
+  .board-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .frosted-chrome, [data-sidebar="sidebar"].workspace-sidebar {
+    background-color: color-mix(in srgb, var(--chrome-solid) 88%, transparent);
+    backdrop-filter: blur(var(--glass-blur));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .workspace-canvas, .help-canvas { background: var(--background); }
+  .frosted-chrome, [data-sidebar="sidebar"].workspace-sidebar {
+    background-color: var(--chrome-solid);
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  html { scrollbar-color: auto; }
+  [aria-current="page"], [role="tab"][aria-selected="true"] { outline: 1px solid; outline-offset: -2px; }
+}
+
+@media (pointer: coarse) {
+  .auth-background input,
+  .auth-background [data-slot="button"],
+  [data-slot="button"][type="submit"],
+  [data-slot="sidebar-menu-button"] { min-block-size: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}
+
+.gantt-panel .planee-gantt-todo { --gantt-status: var(--status-todo); }
+.gantt-panel .planee-gantt-progress { --gantt-status: var(--status-progress); }
+.gantt-panel .planee-gantt-blocked { --gantt-status: var(--status-blocked); }
+.gantt-panel .planee-gantt-done { --gantt-status: var(--status-done); }
+.gantt-panel .gantt_task_line[class*="planee-gantt-"] {
+  background: var(--gantt-status);
+  border-color: var(--gantt-status);
+}
+.gantt-panel .gantt_task_line[class*="planee-gantt-"] .gantt_task_content { color: var(--on-gantt-bar); }
+
+html:lang(fa) body { font-family: var(--font-persian); }
+html:lang(fa) .gantt-panel { --dhx-gantt-font-family: var(--font-persian); }
+html:lang(fa) .gantt-panel :is(.gantt_scale_cell, .gantt_grid_head_cell, .gantt_task_content) { direction: rtl; }

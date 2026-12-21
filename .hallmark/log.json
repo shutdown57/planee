@@ -1,0 +1,15 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "Glassmorphism",
+  "signature": "Kanban task lanes",
+  "nav": "Frosted workspace top bar and sidebar",
+  "imagery": "Working Planee screens",
+  "waived": [],
+  "prompt": "Glassmorphism redesign of Planee with full UX research and no gaps",
+  "date": "2026-12-21"
+ }
+]

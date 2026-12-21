@@ -1,0 +1,694 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+
+	"planee/api/internal/db"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
+)
+
+func (a *App) workspaces(c fiber.Ctx) error {
+	items, err := a.q.MyWorkspaces(c.Context(), actor(c).ID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(items)
+}
+
+func (a *App) workspacePeople(c fiber.Ctx) error {
+	if _, err := a.require(c, "read"); err != nil {
+		return err
+	}
+	items, err := a.q.WorkspacePeople(c.Context(), workspace(c))
+	if err != nil {
+		return err
+	}
+	return c.JSON(items)
+}
+
+func (a *App) projectPeople(c fiber.Ctx) error {
+	if _, err := a.require(c, "read"); err != nil {
+		return err
+	}
+	items, err := a.q.ProjectPeople(c.Context(), projectID(c))
+	if err != nil {
+		return err
+	}
+	return c.JSON(items)
+}
+
+// Scoped writes lock the workspace before reading memberships. This makes
+// removal, role changes and authorized writes atomic relative to one another.
+func (a *App) scoped(c fiber.Ctx, action string, work func(context.Context, *db.Queries, db.Project) error) error {
+	ctx, wid, pid, uid := c.Context(), workspace(c), projectID(c), actor(c).ID
+	return a.tx(ctx, func(q *db.Queries) error {
+		if _, err := q.LockWorkspace(ctx, wid); err != nil {
+			return err
+		}
+		if _, agent := c.Locals(agentDigest).(string); agent {
+			if _, err := a.checkAgent(ctx, q, c); err != nil {
+				return err
+			}
+		}
+		if _, err := a.role(ctx, q, uid, wid, pid, action); err != nil {
+			return err
+		}
+		var project db.Project
+		if pid != "" {
+			var err error
+			project, err = q.LockProject(ctx, db.LockProjectParams{ID: pid, WorkspaceID: wid})
+			if err != nil {
+				return err
+			}
+			if project.Archived && action != "manage" {
+				return problem(409, "restoreToEdit", "Restore the project before changing its data")
+			}
+		}
+		return work(ctx, q, project)
+	})
+}
+
+func (a *App) audit(c fiber.Ctx, q *db.Queries, action, subject string) error {
+	return q.Audit(c.Context(), db.AuditParams{
+		WorkspaceID: workspace(c), ProjectID: optional(projectID(c)), ActorID: ptr(actor(c).ID),
+		Action: action, Subject: subject,
+	})
+}
+
+func (a *App) updateWorkspace(c fiber.Ctx) error {
+	var form struct{ Name string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	form.Name = strings.TrimSpace(form.Name)
+	if form.Name == "" || len(form.Name) > 120 {
+		return problem(422, "workspaceName", "Enter a workspace name up to 120 characters")
+	}
+	var result db.Workspace
+	err := a.scoped(c, "settings", func(ctx context.Context, q *db.Queries, _ db.Project) error {
+		var err error
+		result, err = q.UpdateWorkspaceName(ctx, db.UpdateWorkspaceNameParams{ID: workspace(c), Name: form.Name})
+		if err != nil {
+			return err
+		}
+		return a.audit(c, q, "workspace.renamed", result.Name)
+	})
+	if err != nil {
+		return err
+	}
+	return c.JSON(result)
+}
+
+func (a *App) updateWorkspaceMember(c fiber.Ctx) error {
+	var form struct{ Role string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	if form.Role != "admin" && form.Role != "member" {
+		return problem(422, "workspaceRole", "Choose Admin or Member")
+	}
+	err := a.scoped(c, "roles", func(ctx context.Context, q *db.Queries, _ db.Project) error {
+		uid := c.Params("person")
+		role, err := q.WorkspaceRole(ctx, db.WorkspaceRoleParams{WorkspaceID: workspace(c), UserID: uid})
+		if err != nil {
+			return err
+		}
+		if role == "owner" {
+			return problem(409, "changeOwner", "Transfer ownership to change the owner")
+		}
+		if err := humanWorkspaceTarget(ctx, q, workspace(c), uid); err != nil {
+			return err
+		}
+		if uid == actor(c).ID {
+			return problem(403, "selfRole", "Another administrator must change your workspace role")
+		}
+		if err := changed(q.SetWorkspaceRole(ctx, db.SetWorkspaceRoleParams{WorkspaceID: workspace(c), UserID: uid, Role: form.Role})); err != nil {
+			return err
+		}
+		if err := a.audit(c, q, "workspace.role."+form.Role, uid); err != nil {
+			return err
+		}
+		return q.EnqueueEvent(ctx, "access")
+	})
+	if err != nil {
+		return err
+	}
+	a.wake.notify()
+	return c.SendStatus(204)
+}
+
+func (a *App) transferWorkspace(c fiber.Ctx) error {
+	var form struct {
+		UserID string `json:"user_id"`
+	}
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	wid := workspace(c)
+	err := a.scoped(c, "transfer", func(ctx context.Context, q *db.Queries, _ db.Project) error {
+		owner, err := q.WorkspaceOwner(ctx, wid)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return problem(409, "ownerPending", "The workspace owner has not accepted their invitation")
+		}
+		if err != nil {
+			return err
+		}
+		if form.UserID == owner || form.UserID == actor(c).ID {
+			return problem(422, "differentMember", "Choose a different workspace member")
+		}
+		if _, err := q.WorkspaceRole(ctx, db.WorkspaceRoleParams{WorkspaceID: wid, UserID: form.UserID}); err != nil {
+			return err
+		}
+		if err := humanWorkspaceTarget(ctx, q, wid, form.UserID); err != nil {
+			return err
+		}
+		if err := changed(q.SetWorkspaceRole(ctx, db.SetWorkspaceRoleParams{WorkspaceID: wid, UserID: owner, Role: "admin"})); err != nil {
+			return err
+		}
+		if err := changed(q.SetWorkspaceRole(ctx, db.SetWorkspaceRoleParams{WorkspaceID: wid, UserID: form.UserID, Role: "owner"})); err != nil {
+			return err
+		}
+		if err := a.audit(c, q, "workspace.owner.transferred", form.UserID); err != nil {
+			return err
+		}
+		return q.EnqueueEvent(ctx, "access")
+	})
+	if err != nil {
+		return err
+	}
+	a.wake.notify()
+	return c.SendStatus(204)
+}
+
+func (a *App) removeWorkspaceMember(c fiber.Ctx) error {
+	err := a.scoped(c, "remove", func(ctx context.Context, q *db.Queries, _ db.Project) error {
+		uid, wid := c.Params("person"), workspace(c)
+		target, err := q.WorkspaceRole(ctx, db.WorkspaceRoleParams{WorkspaceID: wid, UserID: uid})
+		if err != nil {
+			return err
+		}
+		if target == "owner" {
+			return problem(409, "transferFirst", "Transfer ownership first")
+		}
+		if target == "admin" {
+			if _, err := a.role(ctx, q, actor(c).ID, wid, "", "roles"); err != nil {
+				return err
+			}
+		}
+		if err := q.ClearWorkspaceAssignments(ctx, db.ClearWorkspaceAssignmentsParams{WorkspaceID: wid, AssigneeID: ptr(uid)}); err != nil {
+			return err
+		}
+		if err := q.RevokeInvitesForMember(ctx, db.RevokeInvitesForMemberParams{WorkspaceID: wid, UserID: uid}); err != nil {
+			return err
+		}
+		if err := changed(q.DeleteWorkspaceMember(ctx, db.DeleteWorkspaceMemberParams{WorkspaceID: wid, UserID: uid})); err != nil {
+			return err
+		}
+		if err := a.audit(c, q, "workspace.member.removed", uid); err != nil {
+			return err
+		}
+		return q.EnqueueEvent(ctx, "access")
+	})
+	if err != nil {
+		return err
+	}
+	a.wake.notify()
+	return c.SendStatus(204)
+}
+
+func (a *App) keepManager(ctx context.Context, q *db.Queries, pid, user, next string) error {
+	role, err := q.ProjectRole(ctx, db.ProjectRoleParams{ProjectID: pid, UserID: user})
+	if err != nil {
+		return err
+	}
+	if role == "manager" && next != "manager" {
+		count, err := q.CountProjectManagers(ctx, pid)
+		if err != nil {
+			return err
+		}
+		if count < 2 {
+			return problem(409, "appointManager", "Appoint another project manager first")
+		}
+	}
+	return nil
+}
+
+func (a *App) updateProjectMember(c fiber.Ctx) error {
+	var form struct{ Role string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	if form.Role != "manager" && form.Role != "contributor" {
+		return problem(422, "projectRole", "Choose Manager or Contributor")
+	}
+	err := a.scoped(c, "manage", func(ctx context.Context, q *db.Queries, p db.Project) error {
+		uid := c.Params("person")
+		if err := a.keepManager(ctx, q, p.ID, uid, form.Role); err != nil {
+			return err
+		}
+		if err := changed(q.SetProjectRole(ctx, db.SetProjectRoleParams{ProjectID: p.ID, UserID: uid, Role: form.Role})); err != nil {
+			return err
+		}
+		if err := a.audit(c, q, "project.role."+form.Role, uid); err != nil {
+			return err
+		}
+		return q.EnqueueEvent(ctx, "access")
+	})
+	if err != nil {
+		return err
+	}
+	a.wake.notify()
+	return c.SendStatus(204)
+}
+
+func (a *App) removeProjectMember(c fiber.Ctx) error {
+	err := a.scoped(c, "manage", func(ctx context.Context, q *db.Queries, p db.Project) error {
+		uid := c.Params("person")
+		if err := a.keepManager(ctx, q, p.ID, uid, ""); err != nil {
+			return err
+		}
+		if err := q.ClearProjectAssignments(ctx, db.ClearProjectAssignmentsParams{ProjectID: p.ID, AssigneeID: ptr(uid)}); err != nil {
+			return err
+		}
+		if err := changed(q.DeleteProjectMember(ctx, db.DeleteProjectMemberParams{ProjectID: p.ID, UserID: uid})); err != nil {
+			return err
+		}
+		if err := a.audit(c, q, "project.member.removed", uid); err != nil {
+			return err
+		}
+		return q.EnqueueEvent(ctx, "access")
+	})
+	if err != nil {
+		return err
+	}
+	a.wake.notify()
+	return c.SendStatus(204)
+}
+
+func (a *App) listInvitations(c fiber.Ctx) error {
+	action := "invite"
+	if projectID(c) != "" {
+		action = "manage"
+	}
+	if _, err := a.require(c, action); err != nil {
+		return err
+	}
+	items, err := a.q.PendingInvites(c.Context(), db.PendingInvitesParams{WorkspaceID: workspace(c), ProjectID: optional(projectID(c))})
+	if err != nil {
+		return err
+	}
+	return c.JSON(items)
+}
+
+func (a *App) invite(c fiber.Ctx) error {
+	var form struct{ Email, Role string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	email, err := normalizeEmail(form.Email)
+	if err != nil {
+		return err
+	}
+	pid, wid, token := optional(projectID(c)), workspace(c), secret()
+	if pid == nil && email == actor(c).Email {
+		return problem(422, "otherEmail", "Enter another person's email address")
+	}
+	action, role := "invite", "member"
+	if pid != nil {
+		action, role = "manage", "contributor"
+		if form.Role == "manager" {
+			role = "manager"
+		}
+	}
+	id := newID()
+	err = a.scoped(c, action, func(ctx context.Context, q *db.Queries, p db.Project) error {
+		if p.Archived {
+			return problem(409, "restoreToInvite", "Restore the project before inviting people")
+		}
+		if err := a.issueInvite(ctx, q, id, wid, pid, actor(c).ID, email, role, token); err != nil {
+			return err
+		}
+		return a.audit(c, q, "invitation.sent", email)
+	})
+	if err != nil {
+		return err
+	}
+	return a.invitationResponse(c, id, email, token, 201)
+}
+
+func (a *App) issueInvite(ctx context.Context, q *db.Queries, id, wid string, pid *string, uid, email, role, token string) error {
+	person, err := q.UserByEmail(ctx, email)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if pid != nil {
+		if person.ID == "" {
+			return problem(422, "inviteToWorkspaceFirst", "Invite this person to the workspace first")
+		}
+		if _, err := q.WorkspaceRole(ctx, db.WorkspaceRoleParams{WorkspaceID: wid, UserID: person.ID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return problem(422, "inviteToWorkspaceFirst", "Invite this person to the workspace first")
+			}
+			return err
+		}
+		if currentRole, err := q.ProjectRole(ctx, db.ProjectRoleParams{ProjectID: *pid, UserID: person.ID}); err == nil {
+			if role != "manager" || currentRole == "manager" {
+				return problem(409, "alreadyInProject", "This person already has project access")
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	} else if person.ID != "" {
+		if _, err := q.WorkspaceRole(ctx, db.WorkspaceRoleParams{WorkspaceID: wid, UserID: person.ID}); err == nil {
+			return problem(409, "alreadyInWorkspace", "This person already has workspace access")
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+	}
+	if err := q.CreateInvite(ctx, db.CreateInviteParams{
+		ID: id, WorkspaceID: wid, ProjectID: pid, Email: email, Role: role, TokenHash: digest(token), CreatedBy: ptr(uid),
+	}); err != nil {
+		return err
+	}
+	if person.ID != "" {
+		return a.notify(ctx, q, []string{person.ID}, db.CreateNotificationParams{
+			WorkspaceID: wid, Kind: "invitation", Body: "You have a Planee invitation. Open the link in your email.", Link: "/inbox",
+		})
+	}
+	return nil
+}
+
+func (a *App) invitationResponse(c fiber.Ctx, id, email, token string, status int) error {
+	path := "/invite#" + token
+	result := fiber.Map{"id": id}
+	err := a.sendMail(email, "You’re invited to Planee", "دعوت به Planee", path)
+	result["email_sent"] = err == nil && a.config.SMTPAddress != ""
+	if err != nil {
+		slog.Warn("invitation email could not be sent", "error", err)
+	}
+	if a.config.Development {
+		result["development_link"] = a.config.Origin + path
+	}
+	a.wake.notify()
+	return c.Status(status).JSON(result)
+}
+
+func (a *App) resendInvite(c fiber.Ctx) error {
+	var invitation db.Invitation
+	action := "invite"
+	if projectID(c) != "" {
+		action = "manage"
+	}
+	token := secret()
+	err := a.scoped(c, action, func(ctx context.Context, q *db.Queries, p db.Project) error {
+		if p.Archived {
+			return problem(409, "restoreToResend", "Restore the project before sending invitations")
+		}
+		var err error
+		invitation, err = q.InviteByID(ctx, db.InviteByIDParams{ID: c.Params("invite"), WorkspaceID: workspace(c), ProjectID: optional(projectID(c))})
+		if err != nil {
+			return err
+		}
+		if invitation.Role == "owner" {
+			return problem(403, "cannotResendOwnerInvite", "Cannot resend an owner setup invitation here")
+		}
+		if err := changed(q.RotateInvite(ctx, db.RotateInviteParams{ID: invitation.ID, TokenHash: digest(token)})); err != nil {
+			return err
+		}
+		return a.audit(c, q, "invitation.resent", invitation.Email)
+	})
+	if err != nil {
+		return err
+	}
+	return a.invitationResponse(c, invitation.ID, invitation.Email, token, 200)
+}
+
+func (a *App) revokeInvite(c fiber.Ctx) error {
+	action := "invite"
+	if projectID(c) != "" {
+		action = "manage"
+	}
+	err := a.scoped(c, action, func(ctx context.Context, q *db.Queries, _ db.Project) error {
+		invitation, err := q.InviteByID(ctx, db.InviteByIDParams{ID: c.Params("invite"), WorkspaceID: workspace(c), ProjectID: optional(projectID(c))})
+		if err != nil {
+			return err
+		}
+		if invitation.Role == "owner" {
+			return problem(403, "cannotRevokeOwnerInvite", "Cannot revoke an owner setup invitation here")
+		}
+		if err := changed(q.RevokeInvite(ctx, invitation.ID)); err != nil {
+			return err
+		}
+		return a.audit(c, q, "invitation.revoked", invitation.Email)
+	})
+	if err != nil {
+		return err
+	}
+	return c.SendStatus(204)
+}
+
+func (a *App) inviteInfo(c fiber.Ctx) error {
+	var form struct{ Token string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	invite, err := a.q.InviteByToken(c.Context(), digest(form.Token))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return problem(410, "invitationExpired", "This invitation expired, was revoked, or was already used")
+	}
+	if err != nil {
+		return err
+	}
+	wname, err := a.q.WorkspaceName(c.Context(), invite.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	name := ""
+	if invite.ProjectID != nil {
+		project, err := a.q.GetProject(c.Context(), db.GetProjectParams{ID: *invite.ProjectID, WorkspaceID: invite.WorkspaceID})
+		if err != nil {
+			return err
+		}
+		name = project.Name
+	}
+	_, err = a.q.UserByEmail(c.Context(), invite.Email)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	return c.JSON(fiber.Map{"email": invite.Email, "project": name, "workspace": wname, "existing_account": err == nil})
+}
+
+func (a *App) acceptInvite(c fiber.Ctx) error {
+	var form struct{ Token, Name, Password string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	ctx := c.Context()
+	tokenHash := digest(form.Token)
+	pending, err := a.q.InviteByToken(ctx, tokenHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return problem(410, "invitationExpired", "This invitation expired, was revoked, or was already used")
+	}
+	if err != nil {
+		return err
+	}
+	existing, err := a.q.UserByEmail(ctx, pending.Email)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	session := c.Cookies(sessionCookie)
+	signedIn, err := a.q.SessionUser(ctx, digest(session))
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	var encoded string
+	name := strings.TrimSpace(form.Name)
+	switch {
+	case signedIn.ID != "" && signedIn.Email != pending.Email:
+		return problem(403, "invitationAccount", "Sign out and use the email address that was invited")
+	case existing.ID != "" && signedIn.ID != existing.ID:
+		matches, err := a.checkedPassword(form.Password, existing.PasswordHash)
+		if err != nil {
+			return err
+		}
+		if !matches {
+			return problem(401, "invitationPassword", "Enter the password for the invited email address")
+		}
+	case existing.ID == "":
+		if name == "" || len(name) > 120 {
+			return problem(422, "nameRequired", "Enter your name")
+		}
+		encoded, err = a.newPassword(form.Password)
+		if err != nil {
+			return err
+		}
+	}
+	session = secret()
+	redirect := "/w/" + pending.WorkspaceID
+	if pending.ProjectID != nil {
+		redirect = projectURL(pending.WorkspaceID, *pending.ProjectID)
+	}
+	err = a.tx(ctx, func(q *db.Queries) error {
+		if _, err := q.LockWorkspace(ctx, pending.WorkspaceID); err != nil {
+			return err
+		}
+		invitation, err := q.LockInvite(ctx, tokenHash)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return problem(410, "invitationUnavailable", "This invitation is no longer available")
+		}
+		if err != nil {
+			return err
+		}
+		uid := existing.ID
+		if uid != "" {
+			current, err := q.LockUserByEmail(ctx, invitation.Email)
+			if err != nil {
+				return err
+			}
+			if signedIn.ID == "" && current.PasswordHash != existing.PasswordHash {
+				return problem(401, "retryInvitation", "Try accepting the invitation again")
+			}
+			if signedIn.ID != "" {
+				if _, err := q.SessionUser(ctx, digest(c.Cookies(sessionCookie))); err != nil {
+					if errors.Is(err, pgx.ErrNoRows) {
+						return problem(401, "signInForInvitation", "Sign in again to accept this invitation")
+					}
+					return err
+				}
+			}
+		}
+		if uid == "" {
+			uid = newID()
+			if err := q.CreateUser(ctx, db.CreateUserParams{ID: uid, Email: invitation.Email, Name: name, PasswordHash: encoded}); err != nil {
+				return err
+			}
+		}
+		wid := invitation.WorkspaceID
+		if invitation.ProjectID == nil {
+			if err := q.AddWorkspaceMember(ctx, db.AddWorkspaceMemberParams{WorkspaceID: wid, UserID: uid, Role: invitation.Role}); err != nil {
+				return err
+			}
+		} else {
+			pid := *invitation.ProjectID
+			p, err := q.LockProject(ctx, db.LockProjectParams{ID: pid, WorkspaceID: wid})
+			if err != nil {
+				return err
+			}
+			if p.Archived && invitation.Role != "manager" {
+				return problem(409, "projectArchived", "The project is archived")
+			}
+			if _, err := q.WorkspaceRole(ctx, db.WorkspaceRoleParams{WorkspaceID: wid, UserID: uid}); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return problem(403, "acceptWorkspaceFirst", "Accept your workspace invitation first")
+				}
+				return err
+			}
+			if err := q.AddProjectMember(ctx, db.AddProjectMemberParams{ProjectID: pid, WorkspaceID: wid, UserID: uid, Role: invitation.Role}); err != nil {
+				return err
+			}
+			if invitation.Role == "manager" {
+				if err := changed(q.SetProjectRole(ctx, db.SetProjectRoleParams{ProjectID: pid, UserID: uid, Role: "manager"})); err != nil {
+					return err
+				}
+			}
+		}
+		if err := q.ClaimInvite(ctx, invitation.ID); err != nil {
+			return err
+		}
+		if err := q.Audit(ctx, db.AuditParams{WorkspaceID: wid, ProjectID: invitation.ProjectID, ActorID: ptr(uid), Action: "invitation.accepted", Subject: invitation.Email}); err != nil {
+			return err
+		}
+		if invitation.CreatedBy != nil && *invitation.CreatedBy != uid {
+			link := "/w/" + wid + "/people"
+			if invitation.ProjectID != nil {
+				link = projectURL(wid, *invitation.ProjectID) + "?view=people"
+			}
+			if err := a.notify(ctx, q, []string{*invitation.CreatedBy}, db.CreateNotificationParams{
+				WorkspaceID: wid, ProjectID: invitation.ProjectID, Kind: "invitation_accepted",
+				Body: invitation.Email + " accepted your invitation", Link: link,
+			}); err != nil {
+				return err
+			}
+		}
+		if signedIn.ID != "" {
+			if err := q.DeleteSession(ctx, digest(c.Cookies(sessionCookie))); err != nil {
+				return err
+			}
+		}
+		return q.CreateSession(ctx, db.CreateSessionParams{TokenHash: digest(session), UserID: uid})
+	})
+	if err != nil {
+		return err
+	}
+	a.setCookie(c, session, 7*24*60*60)
+	a.wake.notify()
+	return c.JSON(fiber.Map{"redirect": redirect})
+}
+
+func (a *App) workspaceAudit(c fiber.Ctx) error { return a.auditList(c, "audit") }
+func (a *App) projectAudit(c fiber.Ctx) error   { return a.auditList(c, "manage") }
+func (a *App) auditList(c fiber.Ctx, action string) error {
+	if _, err := a.require(c, action); err != nil {
+		return err
+	}
+	items, err := a.q.AuditList(c.Context(), db.AuditListParams{WorkspaceID: workspace(c), ProjectID: optional(projectID(c))})
+	if err != nil {
+		return err
+	}
+	return c.JSON(items)
+}
+
+func (a *App) recoveryProjects(c fiber.Ctx) error {
+	if _, err := a.require(c, "recover-project"); err != nil {
+		return err
+	}
+	items, err := a.q.RecoveryProjects(c.Context(), workspace(c))
+	if err != nil {
+		return err
+	}
+	return c.JSON(items)
+}
+
+func (a *App) recoverProject(c fiber.Ctx) error {
+	var form struct{ Email string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	email, err := normalizeEmail(form.Email)
+	if err != nil {
+		return err
+	}
+	wid, pid, id, token := workspace(c), projectID(c), newID(), secret()
+	ctx := c.Context()
+	err = a.tx(ctx, func(q *db.Queries) error {
+		if _, err := q.LockWorkspace(ctx, wid); err != nil {
+			return err
+		}
+		if _, err := a.role(ctx, q, actor(c).ID, wid, "", "recover-project"); err != nil {
+			return err
+		}
+		if _, err := q.LockProject(ctx, db.LockProjectParams{ID: pid, WorkspaceID: wid}); err != nil {
+			return err
+		}
+		count, err := q.CountProjectManagers(ctx, pid)
+		if err != nil {
+			return err
+		}
+		if count != 0 {
+			return problem(409, "projectHasManager", "This project already has a manager")
+		}
+		if err := a.issueInvite(ctx, q, id, wid, &pid, actor(c).ID, email, "manager", token); err != nil {
+			return err
+		}
+		return a.audit(c, q, "project.recovery.invited", email)
+	})
+	if err != nil {
+		return err
+	}
+	return a.invitationResponse(c, id, email, token, 201)
+}
