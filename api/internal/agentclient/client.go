@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,6 +50,10 @@ func (c *Client) call(ctx context.Context, method, path, key string, body any) (
 }
 
 func (c *Client) request(ctx context.Context, method, path, key string, body any, out any) error {
+	return c.requestConditional(ctx, method, path, key, "", body, out)
+}
+
+func (c *Client) requestConditional(ctx context.Context, method, path, key, revision string, body any, out any) error {
 	var payload []byte
 	if body != nil {
 		var err error
@@ -71,6 +76,9 @@ func (c *Client) request(ctx context.Context, method, path, key string, body any
 	}
 	if key != "" {
 		req.Header.Set("Idempotency-Key", key)
+	}
+	if revision != "" {
+		req.Header.Set("If-Match", strconv.Quote(revision))
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -99,6 +107,10 @@ func (c *Client) request(ctx context.Context, method, path, key string, body any
 			problem.Title += ". Read the current project lead before deciding how to proceed."
 		case "agentTaskUnavailable", "agentTaskNotAssigned", "taskConflict":
 			problem.Title += ". Reload task detail and check assignment, version, and recent activity before another write."
+		case "projectConflict", "boardConflict":
+			problem.Title += ". Reload the affected project or board before deciding on another write."
+		case "agentProjectGrantRequired":
+			problem.Title += ". Check the grants in get_project and ask a human Project Manager for access if needed."
 		case "agentRequestConflict":
 			problem.Title += ". Use the original key and payload to recover a previous receipt."
 		}

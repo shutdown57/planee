@@ -462,56 +462,63 @@ func (a *App) sendMessage(ctx context.Context, token string, command chatCommand
 				return problem(409, "restoreToChat", "Restore the project before sending messages")
 			}
 		}
-		if _, err := q.LockConversation(ctx, conv.ID); err != nil {
-			return err
-		}
-		message, err = q.MessageByClientID(ctx, db.MessageByClientIDParams{ConversationID: conv.ID, SenderID: user.ID, ClientID: command.ClientID})
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		seq, err := q.NextMessageSequence(ctx, conv.ID)
-		if err != nil {
-			return err
-		}
-		message, err = q.CreateMessage(ctx, db.CreateMessageParams{
-			ConversationID: conv.ID, Sequence: seq, SenderID: user.ID, ClientID: command.ClientID, Body: command.Body,
-		})
-		if err != nil {
-			return err
-		}
-		recipients := []string{}
-		kind := "New direct message"
-		if conv.ProjectID == nil {
-			recipients = append(recipients, *conv.ParticipantA, *conv.ParticipantB)
-		} else {
-			kind = "New project message"
-			people, err := q.ProjectPeople(ctx, *conv.ProjectID)
-			if err != nil {
-				return err
-			}
-			for _, person := range people {
-				recipients = append(recipients, person.ID)
-			}
-		}
-		recipients = slices.DeleteFunc(recipients, func(id string) bool { return id == user.ID })
-		if err := a.notify(ctx, q, recipients, db.CreateNotificationParams{
-			WorkspaceID: conv.WorkspaceID, ProjectID: conv.ProjectID, ConversationID: &conv.ID,
-			Kind: "chat", Body: kind, Link: "/w/" + conv.WorkspaceID + "/messages?chat=" + conv.ID,
-		}); err != nil {
-			return err
-		}
-		if len(recipients) == 0 {
-			return q.EnqueueEvent(ctx, "chat")
-		}
-		return nil
+		message, err = a.storeChatMessage(ctx, q, user.ID, conv, command)
+		return err
 	})
 	if err == nil {
 		a.wake.notify()
 	}
 	return message, err
+}
+
+func (a *App) storeChatMessage(ctx context.Context, q *db.Queries, uid string, conv db.Conversation, command chatCommand) (db.Message, error) {
+	var message db.Message
+	var err error
+	if _, err := q.LockConversation(ctx, conv.ID); err != nil {
+		return message, err
+	}
+	message, err = q.MessageByClientID(ctx, db.MessageByClientIDParams{ConversationID: conv.ID, SenderID: uid, ClientID: command.ClientID})
+	if err == nil {
+		return message, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return message, err
+	}
+	seq, err := q.NextMessageSequence(ctx, conv.ID)
+	if err != nil {
+		return message, err
+	}
+	message, err = q.CreateMessage(ctx, db.CreateMessageParams{
+		ConversationID: conv.ID, Sequence: seq, SenderID: uid, ClientID: command.ClientID, Body: command.Body,
+	})
+	if err != nil {
+		return message, err
+	}
+	recipients := []string{}
+	kind := "New direct message"
+	if conv.ProjectID == nil {
+		recipients = append(recipients, *conv.ParticipantA, *conv.ParticipantB)
+	} else {
+		kind = "New project message"
+		people, err := q.ProjectPeople(ctx, *conv.ProjectID)
+		if err != nil {
+			return message, err
+		}
+		for _, person := range people {
+			recipients = append(recipients, person.ID)
+		}
+	}
+	recipients = slices.DeleteFunc(recipients, func(id string) bool { return id == uid })
+	if err := a.notify(ctx, q, recipients, db.CreateNotificationParams{
+		WorkspaceID: conv.WorkspaceID, ProjectID: conv.ProjectID, ConversationID: &conv.ID,
+		Kind: "chat", Body: kind, Link: "/w/" + conv.WorkspaceID + "/messages?chat=" + conv.ID,
+	}); err != nil {
+		return message, err
+	}
+	if len(recipients) == 0 {
+		return message, q.EnqueueEvent(ctx, "chat")
+	}
+	return message, nil
 }
 
 func (a *App) chatSocket() fiber.Handler {

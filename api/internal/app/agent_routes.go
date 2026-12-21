@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -40,11 +41,13 @@ func (a *App) agentRoutes(server *fiber.App) {
 		}
 		return c.Next()
 	})
-	p.Get("/", a.project)
+	p.Get("/", a.agentProject)
+	a.agentProjectWorkRoutes(p)
 	p.Post("/claim", a.agentClaimProject)
 	p.Get("/tasks", a.agentTasks)
 	p.Post("/tasks/batch", a.agentBatchCreate)
 	p.Get("/tasks/:task", a.agentTaskDetail)
+	p.Get("/tasks/:task/activity", a.agentTaskActivity)
 	p.Post("/tasks/:task/claim", a.agentClaimTask)
 	p.Patch("/tasks/:task/status", a.agentTaskStatus)
 	api.Use(func(c fiber.Ctx) error { return fiber.ErrNotFound })
@@ -157,7 +160,14 @@ func (a *App) agentTasks(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	items, err := a.q.ListAgentTasks(c.Context(), db.ListAgentTasksParams{ProjectID: projectID(c), ID: after, Limit: limit + 1})
+	archive, status, assignee, search := c.Query("archive", "active"), c.Query("status"), c.Query("assignee_id"), strings.TrimSpace(c.Query("q"))
+	if !slices.Contains([]string{"active", "archived", "all"}, archive) || (status != "" && !slices.Contains(statuses, status)) ||
+		(assignee != "" && assignee != "unassigned" && !planeeIDPattern.MatchString(assignee)) || len(search) > 120 {
+		return problem(422, "agentTaskFilter", "Use a valid archive, status, assignee or search filter")
+	}
+	items, err := a.q.ListAgentTasks(c.Context(), db.ListAgentTasksParams{
+		ProjectID: projectID(c), AfterID: after, ArchiveFilter: archive, StatusFilter: status, AssigneeFilter: assignee, Search: search, PageSize: limit + 1,
+	})
 	if err != nil {
 		return err
 	}
@@ -286,6 +296,9 @@ func (a *App) agentClaimProject(c fiber.Ctx) error {
 		}
 		var err error
 		result, err = a.storeProjectLead(ctx, q, c, p, &uid)
+		if err == nil && p.LeadID == nil {
+			result.Revision++
+		}
 		return err
 	})
 	if err != nil {

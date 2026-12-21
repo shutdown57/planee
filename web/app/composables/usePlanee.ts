@@ -4,12 +4,12 @@ export class RequestError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message) }
 }
 
-export async function api<T = void>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const { body, ...request } = options
+export async function api<T = void>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<T> {
+  const { body, headers, ...request } = options
   const response = await fetch('/api/v1' + path, {
     ...request,
     credentials: 'same-origin',
-    ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
+    ...(body === undefined ? { headers } : { body: JSON.stringify(body), headers: { ...headers, 'Content-Type': 'application/json' } }),
   })
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}))

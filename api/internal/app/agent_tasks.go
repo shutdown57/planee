@@ -46,10 +46,16 @@ func (a *App) agentBatchCreate(c fiber.Ctx) error {
 	var payload json.RawMessage
 	err = a.scoped(c, "work", func(ctx context.Context, q *db.Queries, p db.Project) error {
 		var err error
+		c.Locals(skipProjectRevisionKey, true)
 		payload, err = agentReceipt(ctx, q, db.GetAgentReceiptParams{
 			AgentID: actor(c).ID, Operation: "tasks.batch", ScopeID: p.ID, RequestKey: key,
 		}, form, func() (any, error) {
-			return a.insertBacklog(ctx, q, c, p, form)
+			result, err := a.insertBacklog(ctx, q, c, p, form)
+			if err != nil {
+				return result, err
+			}
+			_, err = q.BumpProjectRevision(ctx, p.ID)
+			return result, err
 		})
 		return err
 	})

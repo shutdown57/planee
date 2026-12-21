@@ -256,7 +256,8 @@
     "chatAccessLost": "دیگر به این گفت‌وگو دسترسی ندارید.",
     "chatPendingLimit": "پیش از ارسال پیام جدید، منتظر ارسال پیام‌های در صف بمانید.",
     "persianDateHelp": "تاریخ هجری شمسی (سال/ماه/روز)",
-    "task": "کار"
+    "task": "کار",
+    "loadSavedProject": "بارگیری تنظیمات ذخیره‌شدهٔ پروژه"
   },
   "status": {
     "todo": "برای انجام",
@@ -297,7 +298,9 @@
     "assignee": "مسئول",
     "status": "وضعیت به «{status}»",
     "schedule": "زمان‌بندی",
-    "update": "کار را به‌روزرسانی کرد"
+    "update": "کار را به‌روزرسانی کرد",
+    "taskDetails": "جزئیات وظیفه",
+    "boardPosition": "موقعیت کارت در کانبان"
   },
   "audit": {
     "workspace_renamed": "نام فضای کاری تغییر کرد",
@@ -324,7 +327,25 @@
     "agent_project_created": "پروژه توسط عامل ایجاد شد",
     "agent_tasks_published": "عامل کارها را منتشر کرد",
     "project_lead_assigned": "مسئول پروژه تعیین شد",
-    "project_lead_cleared": "مسئول پروژه حذف شد"
+    "project_lead_cleared": "مسئول پروژه حذف شد",
+    "agent_project_grants": "مجوزهای عامل را تغییر داد",
+    "agent_task_create": "وظیفه‌ای ایجاد کرد",
+    "agent_task_edit": "وظیفه‌ای را ویرایش کرد",
+    "agent_task_move": "کارتی را جابه‌جا کرد",
+    "agent_task_comment": "برای وظیفه نظر گذاشت",
+    "agent_dependency_add": "وابستگی افزود",
+    "agent_dependency_remove": "وابستگی را حذف کرد",
+    "agent_milestone_create": "نقطهٔ عطفی ایجاد کرد",
+    "agent_milestone_edit": "نقطهٔ عطفی را به‌روز کرد",
+    "agent_milestone_remove": "نقطهٔ عطفی را حذف کرد",
+    "agent_project_edit": "تنظیمات پروژه را به‌روز کرد",
+    "agent_project_lead": "مسئول پروژه را تغییر داد",
+    "agent_chat_send": "پیامی در پروژه فرستاد",
+    "agent_chat_read": "گفت‌وگوی پروژه را خوانده‌شده علامت زد",
+    "agent_invitation_create": "مشارکت‌کننده‌ای را دعوت کرد",
+    "agent_invitation_resend": "دعوت مشارکت‌کننده را دوباره فرستاد",
+    "agent_invitation_revoke": "دعوت مشارکت‌کننده را لغو کرد",
+    "agent_member_remove": "مشارکت‌کننده‌ای را از پروژه حذف کرد"
   },
   "errors": {
     "projectName": "نام پروژه را حداکثر با ۱۲۰ نویسه و توضیحات را حداکثر با ۴٬۰۰۰ بایت وارد کنید.",
@@ -397,7 +418,9 @@
     "conversationUnavailable": "این گفت‌وگو در دسترس نیست.",
     "agentName": "نام عامل را با حداکثر ۱۲۰ بایت وارد کنید.",
     "agentWorkspaceRole": "نقش عامل‌ها در فضای کاری عضو است.",
-    "agentCreationPermission": "مشخص کنید آیا عامل می‌تواند پروژه بسازد."
+    "agentCreationPermission": "مشخص کنید آیا عامل می‌تواند پروژه بسازد.",
+    "projectConflict": "پروژه تغییر کرده است. مقادیر ذخیره‌شده را بارگیری و دوباره تلاش کنید.",
+    "agentGrants": "مجوزهای متناسب با نقش عامل در پروژه را انتخاب کنید."
   },
   "validation": {
     "required": "این فیلد را پر کنید.",
@@ -435,7 +458,18 @@
     "account": "حساب عامل",
     "choose": "انتخاب عامل",
     "grant": "اعطای دسترسی به پروژه",
-    "projectLead": "مسئول پروژه"
+    "projectLead": "مسئول پروژه",
+    "grants": "مجوزهای پروژه",
+    "grantsFor": "مجوزهای پروژه برای {name}",
+    "grantsDescription": "کارهایی را که این عامل می‌تواند در این پروژه انجام دهد انتخاب کنید.",
+    "projectGrants": {
+      "tasks": "وظایف، کانبان و زمان‌بندی",
+      "settings": "تنظیمات و مسئول پروژه",
+      "chat": "گفت‌وگوی پروژه",
+      "invitations": "دعوت مشارکت‌کنندگان",
+      "membership": "حذف مشارکت‌کنندگان",
+      "audit": "تاریخچهٔ ممیزی پروژه"
+    }
   },
   "help": {
     "title": "مرکز راهنما",

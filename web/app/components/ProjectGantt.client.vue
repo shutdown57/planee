@@ -15,7 +15,7 @@ import { type Dependency, type Milestone, type Task } from '~/lib/types'
 const { t, locale, localeProperties } = useI18n()
 const colorMode = useColorMode()
 const { dateLabel } = usePlaneeFormats()
-const props = defineProps<{ tasks:Task[]; dependencies:Dependency[]; milestones:Milestone[]; base:string; readonly?:boolean }>()
+const props = defineProps<{ tasks:Task[]; dependencies:Dependency[]; milestones:Milestone[]; base:string; readonly?:boolean; revision?:number }>()
 const emit = defineEmits<{ edit:[id:string]; patchDates:[task:Task, start:string, finish:string]; changed:[] }>()
 const container = useTemplateRef('timeline')
 const taskDatesId = useId()
@@ -30,6 +30,7 @@ const dialog = ref<'dependency' | 'milestone'>()
 const predecessor = ref('')
 const successor = ref('')
 const milestone = reactive({ id:'', title:'', date:'' })
+const milestoneRevision = ref<number>()
 const busy = ref(false)
 const active = computed(() => props.tasks.filter(task => !task.archived))
 const dated = computed(() => active.value.filter(task => task.start_date && task.finish_date))
@@ -214,6 +215,7 @@ onBeforeUnmount(() => {
 
 function editMilestone(item?: Milestone) {
   Object.assign(milestone, item || { id:'', title:'', date:'' })
+  milestoneRevision.value = props.revision
   error.value = ''
   dialog.value = 'milestone'
 }
@@ -227,7 +229,9 @@ async function write(path: string, method: string, body?: unknown) {
   busy.value = true
   error.value = ''
   try {
-    await api(props.base + path, { method, body })
+    const revision = path.startsWith('/milestones/') ? milestoneRevision.value : undefined
+    const headers = revision === undefined ? undefined : { 'If-Match': JSON.stringify(revision) }
+    await api(props.base + path, { method, body, headers })
     dialog.value = undefined
     emit('changed')
   } catch (e) { error.value = errorKey(e) }

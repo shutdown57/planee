@@ -54,12 +54,14 @@ SELECT m.role FROM project_members m JOIN workspace_members w
 ON w.workspace_id = m.workspace_id AND w.user_id = m.user_id
 WHERE m.project_id = $1 AND m.user_id = $2;
 -- name: ProjectPeople :many
-SELECT u.id, u.name, (CASE WHEN u.kind = 'agent' THEN '' ELSE u.email END)::text AS email, u.kind, m.role FROM users u JOIN project_members m ON m.user_id = u.id
+SELECT u.id, u.name, (CASE WHEN u.kind = 'agent' THEN '' ELSE u.email END)::text AS email, u.kind, m.role, m.agent_grants FROM users u JOIN project_members m ON m.user_id = u.id
 WHERE m.project_id = $1 ORDER BY u.name, u.id;
 -- name: AddProjectMember :exec
 INSERT INTO project_members (project_id, workspace_id, user_id, role) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING;
 -- name: SetProjectRole :execrows
-UPDATE project_members SET role = $3 WHERE project_id = $1 AND user_id = $2;
+UPDATE project_members SET role = $3,
+agent_grants = CASE WHEN $3 = 'contributor' THEN ARRAY(SELECT unnest(agent_grants) INTERSECT SELECT unnest(ARRAY['tasks', 'chat']::text[])) ELSE agent_grants END
+WHERE project_id = $1 AND user_id = $2;
 -- name: DeleteProjectMember :execrows
 DELETE FROM project_members WHERE project_id = $1 AND user_id = $2;
 -- name: CountProjectManagers :one

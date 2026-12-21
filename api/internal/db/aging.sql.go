@@ -11,6 +11,62 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agentAgingWork = `-- name: AgentAgingWork :many
+SELECT t.id, t.title, t.status, t.assignee_id, started.started_at
+FROM tasks t
+LEFT JOIN LATERAL (
+    SELECT h.recorded_at AS started_at
+    FROM task_status_history h
+    WHERE h.project_id = t.project_id AND h.task_id = t.id
+        AND h.kind <> 'snapshot' AND NOT h.archived AND h.status IN ('progress', 'blocked')
+        AND (h.kind = 'created' OR h.previous_archived OR h.previous_status IN ('todo', 'done'))
+    ORDER BY h.id DESC
+    LIMIT 1
+) started ON true
+WHERE t.project_id = $1 AND t.id > $2 AND NOT t.archived AND t.status IN ('progress', 'blocked')
+ORDER BY t.id LIMIT $3
+`
+
+type AgentAgingWorkParams struct {
+	ProjectID string `json:"project_id"`
+	AfterID   string `json:"after_id"`
+	PageSize  int32  `json:"page_size"`
+}
+
+type AgentAgingWorkRow struct {
+	ID         string             `json:"id"`
+	Title      string             `json:"title"`
+	Status     string             `json:"status"`
+	AssigneeID *string            `json:"assignee_id"`
+	StartedAt  pgtype.Timestamptz `json:"started_at"`
+}
+
+func (q *Queries) AgentAgingWork(ctx context.Context, arg AgentAgingWorkParams) ([]AgentAgingWorkRow, error) {
+	rows, err := q.db.Query(ctx, agentAgingWork, arg.ProjectID, arg.AfterID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentAgingWorkRow{}
+	for rows.Next() {
+		var i AgentAgingWorkRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Status,
+			&i.AssigneeID,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgingWork = `-- name: ListAgingWork :many
 SELECT t.id, t.title, t.status, t.assignee_id, started.started_at
 FROM tasks t

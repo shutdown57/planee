@@ -210,6 +210,11 @@ func (a *App) setProjectLead(c fiber.Ctx) error {
 		if p.Archived {
 			return problem(409, "restoreToEdit", "Restore the project before changing its data")
 		}
+		if c.Get("If-Match") != "" {
+			if err := requireProjectRevision(c, p); err != nil {
+				return err
+			}
+		}
 		if lead != nil {
 			if _, err := q.ProjectRole(ctx, db.ProjectRoleParams{ProjectID: p.ID, UserID: *lead}); err != nil {
 				return err
@@ -217,6 +222,9 @@ func (a *App) setProjectLead(c fiber.Ctx) error {
 		}
 		var err error
 		result, err = a.storeProjectLead(ctx, q, c, p, lead)
+		if err == nil && !sameAssignee(p.LeadID, lead) {
+			result.Revision++
+		}
 		return err
 	})
 	if err != nil {
@@ -227,6 +235,7 @@ func (a *App) setProjectLead(c fiber.Ctx) error {
 
 func (a *App) storeProjectLead(ctx context.Context, q *db.Queries, c fiber.Ctx, p db.Project, lead *string) (db.Project, error) {
 	if sameAssignee(p.LeadID, lead) {
+		c.Locals(skipProjectRevisionKey, true)
 		return p, nil
 	}
 	result, err := q.SetProjectLead(ctx, db.SetProjectLeadParams{WorkspaceID: p.WorkspaceID, ID: p.ID, LeadID: lead})

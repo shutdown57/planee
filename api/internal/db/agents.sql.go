@@ -11,6 +11,119 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agentAuditPage = `-- name: AgentAuditPage :many
+SELECT e.id, e.actor_id, u.name AS actor_name, e.action, e.subject, e.created_at
+FROM audit_events e LEFT JOIN users u ON u.id = e.actor_id
+WHERE e.workspace_id = $1 AND e.project_id = $2
+AND ($3::bigint = 0 OR e.id < $3)
+ORDER BY e.id DESC LIMIT $4
+`
+
+type AgentAuditPageParams struct {
+	WorkspaceID string  `json:"workspace_id"`
+	ProjectID   *string `json:"project_id"`
+	BeforeID    int64   `json:"before_id"`
+	PageSize    int32   `json:"page_size"`
+}
+
+type AgentAuditPageRow struct {
+	ID        int64              `json:"id"`
+	ActorID   *string            `json:"actor_id"`
+	ActorName *string            `json:"actor_name"`
+	Action    string             `json:"action"`
+	Subject   string             `json:"subject"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) AgentAuditPage(ctx context.Context, arg AgentAuditPageParams) ([]AgentAuditPageRow, error) {
+	rows, err := q.db.Query(ctx, agentAuditPage,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.BeforeID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentAuditPageRow{}
+	for rows.Next() {
+		var i AgentAuditPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorID,
+			&i.ActorName,
+			&i.Action,
+			&i.Subject,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentBoardCards = `-- name: AgentBoardCards :many
+SELECT id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at FROM tasks
+WHERE project_id = $1 AND status = $2 AND NOT archived
+AND (rank, id) > ($3::bigint, $4::text)
+ORDER BY rank, id LIMIT $5
+`
+
+type AgentBoardCardsParams struct {
+	ProjectID string `json:"project_id"`
+	Status    string `json:"status"`
+	AfterRank int64  `json:"after_rank"`
+	AfterID   string `json:"after_id"`
+	PageSize  int32  `json:"page_size"`
+}
+
+func (q *Queries) AgentBoardCards(ctx context.Context, arg AgentBoardCardsParams) ([]Task, error) {
+	rows, err := q.db.Query(ctx, agentBoardCards,
+		arg.ProjectID,
+		arg.Status,
+		arg.AfterRank,
+		arg.AfterID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Task{}
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.CreatedBy,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.Priority,
+			&i.AssigneeID,
+			&i.Labels,
+			&i.StartDate,
+			&i.FinishDate,
+			&i.Rank,
+			&i.Version,
+			&i.Archived,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentByToken = `-- name: AgentByToken :one
 SELECT u.id, u.name, a.workspace_id, w.name AS workspace_name, a.create_projects
 FROM agents a JOIN users u ON u.id = a.user_id
@@ -40,6 +153,55 @@ func (q *Queries) AgentByToken(ctx context.Context, tokenHash *string) (AgentByT
 	return i, err
 }
 
+const agentDependencyPage = `-- name: AgentDependencyPage :many
+SELECT d.predecessor_id, d.successor_id,
+       (NOT p.archived AND NOT s.archived AND p.finish_date IS NOT NULL AND s.start_date IS NOT NULL AND s.start_date <= p.finish_date)::boolean AS date_conflict
+FROM dependencies d
+JOIN tasks p ON p.id = d.predecessor_id
+JOIN tasks s ON s.id = d.successor_id
+WHERE d.project_id = $1
+AND (d.predecessor_id, d.successor_id) > ($2::text, $3::text)
+ORDER BY d.predecessor_id, d.successor_id LIMIT $4
+`
+
+type AgentDependencyPageParams struct {
+	ProjectID        string `json:"project_id"`
+	AfterPredecessor string `json:"after_predecessor"`
+	AfterSuccessor   string `json:"after_successor"`
+	PageSize         int32  `json:"page_size"`
+}
+
+type AgentDependencyPageRow struct {
+	PredecessorID string `json:"predecessor_id"`
+	SuccessorID   string `json:"successor_id"`
+	DateConflict  bool   `json:"date_conflict"`
+}
+
+func (q *Queries) AgentDependencyPage(ctx context.Context, arg AgentDependencyPageParams) ([]AgentDependencyPageRow, error) {
+	rows, err := q.db.Query(ctx, agentDependencyPage,
+		arg.ProjectID,
+		arg.AfterPredecessor,
+		arg.AfterSuccessor,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentDependencyPageRow{}
+	for rows.Next() {
+		var i AgentDependencyPageRow
+		if err := rows.Scan(&i.PredecessorID, &i.SuccessorID, &i.DateConflict); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentInWorkspace = `-- name: AgentInWorkspace :one
 SELECT u.id FROM agents a JOIN users u ON u.id = a.user_id
 JOIN workspace_members m ON m.workspace_id = a.workspace_id AND m.user_id = a.user_id
@@ -56,6 +218,256 @@ func (q *Queries) AgentInWorkspace(ctx context.Context, arg AgentInWorkspacePara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const agentInvitationPage = `-- name: AgentInvitationPage :many
+SELECT id, email, role, expires_at FROM invitations
+WHERE workspace_id = $1 AND project_id = $2 AND id > $3 AND role = 'contributor'
+AND accepted_at IS NULL AND revoked_at IS NULL
+ORDER BY id LIMIT $4
+`
+
+type AgentInvitationPageParams struct {
+	WorkspaceID string  `json:"workspace_id"`
+	ProjectID   *string `json:"project_id"`
+	ID          string  `json:"id"`
+	Limit       int32   `json:"limit"`
+}
+
+type AgentInvitationPageRow struct {
+	ID        string             `json:"id"`
+	Email     string             `json:"email"`
+	Role      string             `json:"role"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+}
+
+func (q *Queries) AgentInvitationPage(ctx context.Context, arg AgentInvitationPageParams) ([]AgentInvitationPageRow, error) {
+	rows, err := q.db.Query(ctx, agentInvitationPage,
+		arg.WorkspaceID,
+		arg.ProjectID,
+		arg.ID,
+		arg.Limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentInvitationPageRow{}
+	for rows.Next() {
+		var i AgentInvitationPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Role,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentInviteDelivery = `-- name: AgentInviteDelivery :exec
+UPDATE agent_receipts SET response = jsonb_set(response, '{delivery}', to_jsonb($5::text))
+WHERE agent_id = $1 AND operation = $2 AND scope_id = $3 AND request_key = $4
+`
+
+type AgentInviteDeliveryParams struct {
+	AgentID    string `json:"agent_id"`
+	Operation  string `json:"operation"`
+	ScopeID    string `json:"scope_id"`
+	RequestKey string `json:"request_key"`
+	Delivery   string `json:"delivery"`
+}
+
+func (q *Queries) AgentInviteDelivery(ctx context.Context, arg AgentInviteDeliveryParams) error {
+	_, err := q.db.Exec(ctx, agentInviteDelivery,
+		arg.AgentID,
+		arg.Operation,
+		arg.ScopeID,
+		arg.RequestKey,
+		arg.Delivery,
+	)
+	return err
+}
+
+const agentMilestonePage = `-- name: AgentMilestonePage :many
+SELECT id, project_id, title, date FROM milestones WHERE project_id = $1 AND id > $2 ORDER BY id LIMIT $3
+`
+
+type AgentMilestonePageParams struct {
+	ProjectID string `json:"project_id"`
+	ID        string `json:"id"`
+	Limit     int32  `json:"limit"`
+}
+
+func (q *Queries) AgentMilestonePage(ctx context.Context, arg AgentMilestonePageParams) ([]Milestone, error) {
+	rows, err := q.db.Query(ctx, agentMilestonePage, arg.ProjectID, arg.ID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Milestone{}
+	for rows.Next() {
+		var i Milestone
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Date,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentPeoplePage = `-- name: AgentPeoplePage :many
+SELECT u.id, u.name, u.kind, m.role FROM project_members m JOIN users u ON u.id = m.user_id
+WHERE m.project_id = $1 AND m.user_id > $2 ORDER BY m.user_id LIMIT $3
+`
+
+type AgentPeoplePageParams struct {
+	ProjectID string `json:"project_id"`
+	UserID    string `json:"user_id"`
+	Limit     int32  `json:"limit"`
+}
+
+type AgentPeoplePageRow struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Role string `json:"role"`
+}
+
+func (q *Queries) AgentPeoplePage(ctx context.Context, arg AgentPeoplePageParams) ([]AgentPeoplePageRow, error) {
+	rows, err := q.db.Query(ctx, agentPeoplePage, arg.ProjectID, arg.UserID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentPeoplePageRow{}
+	for rows.Next() {
+		var i AgentPeoplePageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentProjectMessages = `-- name: AgentProjectMessages :many
+SELECT m.sequence, m.sender_id, u.name AS sender_name, m.body, m.created_at
+FROM messages m JOIN users u ON u.id = m.sender_id
+WHERE m.conversation_id = $1
+AND ($2::bigint = 0 OR m.sequence < $2)
+ORDER BY m.sequence DESC LIMIT $3
+`
+
+type AgentProjectMessagesParams struct {
+	ConversationID string `json:"conversation_id"`
+	BeforeSequence int64  `json:"before_sequence"`
+	PageSize       int32  `json:"page_size"`
+}
+
+type AgentProjectMessagesRow struct {
+	Sequence   int64              `json:"sequence"`
+	SenderID   string             `json:"sender_id"`
+	SenderName string             `json:"sender_name"`
+	Body       string             `json:"body"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) AgentProjectMessages(ctx context.Context, arg AgentProjectMessagesParams) ([]AgentProjectMessagesRow, error) {
+	rows, err := q.db.Query(ctx, agentProjectMessages, arg.ConversationID, arg.BeforeSequence, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentProjectMessagesRow{}
+	for rows.Next() {
+		var i AgentProjectMessagesRow
+		if err := rows.Scan(
+			&i.Sequence,
+			&i.SenderID,
+			&i.SenderName,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const agentTaskEntryPage = `-- name: AgentTaskEntryPage :many
+SELECT e.id, e.actor_id, u.name AS actor_name, e.kind, e.body, e.created_at
+FROM task_entries e JOIN users u ON u.id = e.actor_id
+WHERE e.task_id = $1 AND ($2::bigint = 0 OR e.id < $2)
+ORDER BY e.id DESC LIMIT $3
+`
+
+type AgentTaskEntryPageParams struct {
+	TaskID   string `json:"task_id"`
+	BeforeID int64  `json:"before_id"`
+	PageSize int32  `json:"page_size"`
+}
+
+type AgentTaskEntryPageRow struct {
+	ID        int64              `json:"id"`
+	ActorID   string             `json:"actor_id"`
+	ActorName string             `json:"actor_name"`
+	Kind      string             `json:"kind"`
+	Body      string             `json:"body"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) AgentTaskEntryPage(ctx context.Context, arg AgentTaskEntryPageParams) ([]AgentTaskEntryPageRow, error) {
+	rows, err := q.db.Query(ctx, agentTaskEntryPage, arg.TaskID, arg.BeforeID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentTaskEntryPageRow{}
+	for rows.Next() {
+		var i AgentTaskEntryPageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorID,
+			&i.ActorName,
+			&i.Kind,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const availableProjectAgents = `-- name: AvailableProjectAgents :many
@@ -95,6 +507,17 @@ func (q *Queries) AvailableProjectAgents(ctx context.Context, arg AvailableProje
 		return nil, err
 	}
 	return items, nil
+}
+
+const bumpProjectRevision = `-- name: BumpProjectRevision :one
+UPDATE projects SET revision = revision + 1 WHERE id = $1 RETURNING revision
+`
+
+func (q *Queries) BumpProjectRevision(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRow(ctx, bumpProjectRevision, id)
+	var revision int64
+	err := row.Scan(&revision)
+	return revision, err
 }
 
 const claimAgentTask = `-- name: ClaimAgentTask :one
@@ -177,7 +600,7 @@ func (q *Queries) GetAgentReceipt(ctx context.Context, arg GetAgentReceiptParams
 }
 
 const listAgentProjects = `-- name: ListAgentProjects :many
-SELECT p.id, p.workspace_id, p.name, p.description, p.archived, p.lead_id, m.role FROM projects p JOIN project_members m ON m.project_id = p.id
+SELECT p.id, p.workspace_id, p.name, p.description, p.archived, p.lead_id, p.revision, m.role FROM projects p JOIN project_members m ON m.project_id = p.id
 WHERE p.workspace_id = $1 AND m.user_id = $2 AND NOT p.archived AND p.id > $3
 ORDER BY p.id LIMIT $4
 `
@@ -196,6 +619,7 @@ type ListAgentProjectsRow struct {
 	Description string  `json:"description"`
 	Archived    bool    `json:"archived"`
 	LeadID      *string `json:"lead_id"`
+	Revision    int64   `json:"revision"`
 	Role        string  `json:"role"`
 }
 
@@ -220,6 +644,7 @@ func (q *Queries) ListAgentProjects(ctx context.Context, arg ListAgentProjectsPa
 			&i.Description,
 			&i.Archived,
 			&i.LeadID,
+			&i.Revision,
 			&i.Role,
 		); err != nil {
 			return nil, err
@@ -234,15 +659,23 @@ func (q *Queries) ListAgentProjects(ctx context.Context, arg ListAgentProjectsPa
 
 const listAgentTasks = `-- name: ListAgentTasks :many
 SELECT id, title, left(description, 400)::text AS description_excerpt, status, priority, assignee_id, version,
-       labels, start_date, finish_date
-FROM tasks WHERE project_id = $1 AND NOT archived AND id > $2
-ORDER BY id LIMIT $3
+       labels, start_date, finish_date, rank, archived
+FROM tasks WHERE project_id = $1 AND id > $2
+AND ($3::text = 'all' OR archived = ($3::text = 'archived'))
+AND ($4::text = '' OR status = $4)
+AND ($5::text = '' OR coalesce(assignee_id, 'unassigned') = $5)
+AND ($6::text = '' OR strpos(lower(title || ' ' || description), lower($6)) > 0)
+ORDER BY id LIMIT $7
 `
 
 type ListAgentTasksParams struct {
-	ProjectID string `json:"project_id"`
-	ID        string `json:"id"`
-	Limit     int32  `json:"limit"`
+	ProjectID      string `json:"project_id"`
+	AfterID        string `json:"after_id"`
+	ArchiveFilter  string `json:"archive_filter"`
+	StatusFilter   string `json:"status_filter"`
+	AssigneeFilter string `json:"assignee_filter"`
+	Search         string `json:"search"`
+	PageSize       int32  `json:"page_size"`
 }
 
 type ListAgentTasksRow struct {
@@ -256,10 +689,20 @@ type ListAgentTasksRow struct {
 	Labels             []string    `json:"labels"`
 	StartDate          pgtype.Date `json:"start_date"`
 	FinishDate         pgtype.Date `json:"finish_date"`
+	Rank               int64       `json:"rank"`
+	Archived           bool        `json:"archived"`
 }
 
 func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) ([]ListAgentTasksRow, error) {
-	rows, err := q.db.Query(ctx, listAgentTasks, arg.ProjectID, arg.ID, arg.Limit)
+	rows, err := q.db.Query(ctx, listAgentTasks,
+		arg.ProjectID,
+		arg.AfterID,
+		arg.ArchiveFilter,
+		arg.StatusFilter,
+		arg.AssigneeFilter,
+		arg.Search,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -278,6 +721,8 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 			&i.Labels,
 			&i.StartDate,
 			&i.FinishDate,
+			&i.Rank,
+			&i.Archived,
 		); err != nil {
 			return nil, err
 		}
@@ -287,6 +732,62 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const projectAgentGrants = `-- name: ProjectAgentGrants :one
+SELECT agent_grants FROM project_members WHERE project_id = $1 AND user_id = $2
+`
+
+type ProjectAgentGrantsParams struct {
+	ProjectID string `json:"project_id"`
+	UserID    string `json:"user_id"`
+}
+
+func (q *Queries) ProjectAgentGrants(ctx context.Context, arg ProjectAgentGrantsParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, projectAgentGrants, arg.ProjectID, arg.UserID)
+	var agent_grants []string
+	err := row.Scan(&agent_grants)
+	return agent_grants, err
+}
+
+const projectConversation = `-- name: ProjectConversation :one
+SELECT id, workspace_id, project_id, participant_a, participant_b, sequence FROM conversations WHERE workspace_id = $1 AND project_id = $2
+`
+
+type ProjectConversationParams struct {
+	WorkspaceID string  `json:"workspace_id"`
+	ProjectID   *string `json:"project_id"`
+}
+
+func (q *Queries) ProjectConversation(ctx context.Context, arg ProjectConversationParams) (Conversation, error) {
+	row := q.db.QueryRow(ctx, projectConversation, arg.WorkspaceID, arg.ProjectID)
+	var i Conversation
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ProjectID,
+		&i.ParticipantA,
+		&i.ParticipantB,
+		&i.Sequence,
+	)
+	return i, err
+}
+
+const projectMemberKind = `-- name: ProjectMemberKind :one
+SELECT u.kind FROM project_members m JOIN users u ON u.id = m.user_id
+WHERE m.project_id = $1 AND m.user_id = $2
+`
+
+type ProjectMemberKindParams struct {
+	ProjectID string `json:"project_id"`
+	UserID    string `json:"user_id"`
+}
+
+func (q *Queries) ProjectMemberKind(ctx context.Context, arg ProjectMemberKindParams) (string, error) {
+	row := q.db.QueryRow(ctx, projectMemberKind, arg.ProjectID, arg.UserID)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
 }
 
 const registerAgent = `-- name: RegisterAgent :exec
@@ -319,6 +820,22 @@ func (q *Queries) RevokeAgentToken(ctx context.Context, arg RevokeAgentTokenPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const revokeProjectMemberInvites = `-- name: RevokeProjectMemberInvites :exec
+UPDATE invitations SET revoked_at = now()
+WHERE project_id = $1 AND email = (SELECT email FROM users WHERE users.id = $2)
+AND accepted_at IS NULL AND revoked_at IS NULL
+`
+
+type RevokeProjectMemberInvitesParams struct {
+	ProjectID *string `json:"project_id"`
+	ID        string  `json:"id"`
+}
+
+func (q *Queries) RevokeProjectMemberInvites(ctx context.Context, arg RevokeProjectMemberInvitesParams) error {
+	_, err := q.db.Exec(ctx, revokeProjectMemberInvites, arg.ProjectID, arg.ID)
+	return err
 }
 
 const rotateAgentToken = `-- name: RotateAgentToken :one
@@ -365,8 +882,26 @@ func (q *Queries) SaveAgentReceipt(ctx context.Context, arg SaveAgentReceiptPara
 	return err
 }
 
+const setProjectAgentGrants = `-- name: SetProjectAgentGrants :execrows
+UPDATE project_members SET agent_grants = $3 WHERE project_id = $1 AND user_id = $2
+`
+
+type SetProjectAgentGrantsParams struct {
+	ProjectID   string   `json:"project_id"`
+	UserID      string   `json:"user_id"`
+	AgentGrants []string `json:"agent_grants"`
+}
+
+func (q *Queries) SetProjectAgentGrants(ctx context.Context, arg SetProjectAgentGrantsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setProjectAgentGrants, arg.ProjectID, arg.UserID, arg.AgentGrants)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setProjectLead = `-- name: SetProjectLead :one
-UPDATE projects SET lead_id = $3 WHERE workspace_id = $1 AND id = $2 RETURNING id, workspace_id, name, description, archived, lead_id
+UPDATE projects SET lead_id = $3 WHERE workspace_id = $1 AND id = $2 RETURNING id, workspace_id, name, description, archived, lead_id, revision
 `
 
 type SetProjectLeadParams struct {
@@ -385,6 +920,7 @@ func (q *Queries) SetProjectLead(ctx context.Context, arg SetProjectLeadParams) 
 		&i.Description,
 		&i.Archived,
 		&i.LeadID,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -451,6 +987,17 @@ func (q *Queries) UpdateAgentTaskStatus(ctx context.Context, arg UpdateAgentTask
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const userKind = `-- name: UserKind :one
+SELECT kind FROM users WHERE id = $1
+`
+
+func (q *Queries) UserKind(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, userKind, id)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
 }
 
 const workspaceAgents = `-- name: WorkspaceAgents :many

@@ -129,13 +129,15 @@ type Project struct {
 	Description string  `json:"description"`
 	Archived    bool    `json:"archived"`
 	LeadID      *string `json:"lead_id"`
+	Revision    int64   `json:"revision"`
 }
 
 type ProjectMember struct {
-	ProjectID   string `json:"project_id"`
-	WorkspaceID string `json:"workspace_id"`
-	UserID      string `json:"user_id"`
-	Role        string `json:"role"`
+	ProjectID   string   `json:"project_id"`
+	WorkspaceID string   `json:"workspace_id"`
+	UserID      string   `json:"user_id"`
+	Role        string   `json:"role"`
+	AgentGrants []string `json:"agent_grants"`
 }
 
 type Session struct {

@@ -40,7 +40,8 @@ export function useSystemMessages() {
     if (key) return t(key)
     if (!body.startsWith('Changed ')) return t('activity.update')
     const fields = body.slice('Changed '.length).split(', ').flatMap(field => {
-      if (field === 'assignee' || field === 'schedule') return [t('activity.' + field)]
+      const detailKey = { assignee: 'assignee', schedule: 'schedule', 'task details': 'taskDetails', 'board position': 'boardPosition' }[field]
+      if (detailKey) return [t('activity.' + detailKey)]
       const status = statusKeys[field.replace(/^status to /, '')]
       return status ? [t('activity.status', { status: t('status.' + status) })] : []
     })

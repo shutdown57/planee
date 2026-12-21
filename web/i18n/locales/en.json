@@ -256,7 +256,8 @@
     "chatAccessLost": "You no longer have access to this chat.",
     "chatPendingLimit": "Wait for pending messages before sending more.",
     "persianDateHelp": "Solar Hijri date (year/month/day)",
-    "task": "Task"
+    "task": "Task",
+    "loadSavedProject": "Load saved project settings"
   },
   "status": {
     "todo": "To do",
@@ -297,7 +298,9 @@
     "assignee": "assignee",
     "status": "status to {status}",
     "schedule": "schedule",
-    "update": "Updated the task"
+    "update": "Updated the task",
+    "taskDetails": "task details",
+    "boardPosition": "board position"
   },
   "audit": {
     "workspace_renamed": "Workspace renamed",
@@ -324,7 +327,25 @@
     "agent_project_created": "Project created by agent",
     "agent_tasks_published": "Agent published tasks",
     "project_lead_assigned": "Project lead assigned",
-    "project_lead_cleared": "Project lead cleared"
+    "project_lead_cleared": "Project lead cleared",
+    "agent_project_grants": "Changed agent grants",
+    "agent_task_create": "Created a task",
+    "agent_task_edit": "Edited a task",
+    "agent_task_move": "Moved a card",
+    "agent_task_comment": "Posted a task comment",
+    "agent_dependency_add": "Added a dependency",
+    "agent_dependency_remove": "Removed a dependency",
+    "agent_milestone_create": "Created a milestone",
+    "agent_milestone_edit": "Updated a milestone",
+    "agent_milestone_remove": "Removed a milestone",
+    "agent_project_edit": "Updated project settings",
+    "agent_project_lead": "Changed project lead",
+    "agent_chat_send": "Sent a project message",
+    "agent_chat_read": "Marked project chat read",
+    "agent_invitation_create": "Created a Contributor invitation",
+    "agent_invitation_resend": "Resent a Contributor invitation",
+    "agent_invitation_revoke": "Revoked a Contributor invitation",
+    "agent_member_remove": "Removed a human Contributor"
   },
   "errors": {
     "projectName": "Enter a project name up to 120 characters and a description up to 4,000 bytes",
@@ -397,7 +418,9 @@
     "conversationUnavailable": "This conversation is unavailable",
     "agentName": "Enter an agent name up to 120 bytes.",
     "agentWorkspaceRole": "Agents have the Member workspace role.",
-    "agentCreationPermission": "Choose whether the agent can create projects."
+    "agentCreationPermission": "Choose whether the agent can create projects.",
+    "projectConflict": "The project changed. Reload the saved values and try again.",
+    "agentGrants": "Choose grants that are available to the agent’s project role."
   },
   "validation": {
     "required": "Fill out this field.",
@@ -435,7 +458,18 @@
     "account": "Agent account",
     "choose": "Choose an agent",
     "grant": "Grant project access",
-    "projectLead": "Project lead"
+    "projectLead": "Project lead",
+    "grants": "Project grants",
+    "grantsFor": "Project grants for {name}",
+    "grantsDescription": "Choose the actions this agent can perform in this project.",
+    "projectGrants": {
+      "tasks": "Tasks, Kanban, and schedule",
+      "settings": "Project settings and lead",
+      "chat": "Project chat",
+      "invitations": "Contributor invitations",
+      "membership": "Contributor removal",
+      "audit": "Project audit history"
+    }
   },
   "help": {
     "title": "Help Center",

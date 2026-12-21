@@ -32,12 +32,18 @@ func (a *App) workspacePeople(c fiber.Ctx) error {
 }
 
 func (a *App) projectPeople(c fiber.Ctx) error {
-	if _, err := a.require(c, "read"); err != nil {
+	role, err := a.require(c, "read")
+	if err != nil {
 		return err
 	}
 	items, err := a.q.ProjectPeople(c.Context(), projectID(c))
 	if err != nil {
 		return err
+	}
+	if role != "manager" {
+		for i := range items {
+			items[i].AgentGrants = nil
+		}
 	}
 	return c.JSON(items)
 }
@@ -46,7 +52,11 @@ func (a *App) projectPeople(c fiber.Ctx) error {
 // removal, role changes and authorized writes atomic relative to one another.
 func (a *App) scoped(c fiber.Ctx, action string, work func(context.Context, *db.Queries, db.Project) error) error {
 	ctx, wid, pid, uid := c.Context(), workspace(c), projectID(c), actor(c).ID
+	if scope, ok := c.Locals(agentWriteScopeKey).(agentWriteScope); ok {
+		return work(ctx, scope.queries, scope.project)
+	}
 	return a.tx(ctx, func(q *db.Queries) error {
+		c.Locals(skipProjectRevisionKey, nil)
 		if _, err := q.LockWorkspace(ctx, wid); err != nil {
 			return err
 		}
@@ -55,7 +65,11 @@ func (a *App) scoped(c fiber.Ctx, action string, work func(context.Context, *db.
 				return err
 			}
 		}
-		if _, err := a.role(ctx, q, uid, wid, pid, action); err != nil {
+		permission := action
+		if action == "manageAgentWrite" {
+			permission = "read"
+		}
+		if _, err := a.role(ctx, q, uid, wid, pid, permission); err != nil {
 			return err
 		}
 		var project db.Project
@@ -65,11 +79,18 @@ func (a *App) scoped(c fiber.Ctx, action string, work func(context.Context, *db.
 			if err != nil {
 				return err
 			}
-			if project.Archived && action != "manage" {
+			if project.Archived && action != "manage" && action != "manageAgentWrite" {
 				return problem(409, "restoreToEdit", "Restore the project before changing its data")
 			}
 		}
-		return work(ctx, q, project)
+		if err := work(ctx, q, project); err != nil {
+			return err
+		}
+		if pid != "" && c.Locals(agentMutationKey) == nil && c.Locals(skipProjectRevisionKey) == nil {
+			_, err := q.BumpProjectRevision(ctx, pid)
+			return err
+		}
+		return nil
 	})
 }
 
@@ -273,6 +294,9 @@ func (a *App) removeProjectMember(c fiber.Ctx) error {
 			return err
 		}
 		if err := q.ClearProjectAssignments(ctx, db.ClearProjectAssignmentsParams{ProjectID: p.ID, AssigneeID: ptr(uid)}); err != nil {
+			return err
+		}
+		if err := q.RevokeProjectMemberInvites(ctx, db.RevokeProjectMemberInvitesParams{ProjectID: &p.ID, ID: uid}); err != nil {
 			return err
 		}
 		if err := changed(q.DeleteProjectMember(ctx, db.DeleteProjectMemberParams{ProjectID: p.ID, UserID: uid})); err != nil {
@@ -579,6 +603,21 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 			if err != nil {
 				return err
 			}
+			if invitation.CreatedBy != nil {
+				author, err := q.UserKind(ctx, *invitation.CreatedBy)
+				if err != nil {
+					return err
+				}
+				if author == "agent" {
+					if err := a.checkProjectGrant(ctx, q, pid, *invitation.CreatedBy, "invitations"); err != nil {
+						var denied *codedProblem
+						if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &denied) {
+							return problem(410, "invitationUnavailable", "This invitation is no longer available")
+						}
+						return err
+					}
+				}
+			}
 			if p.Archived && invitation.Role != "manager" {
 				return problem(409, "projectArchived", "The project is archived")
 			}
@@ -595,6 +634,11 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 				if err := changed(q.SetProjectRole(ctx, db.SetProjectRoleParams{ProjectID: pid, UserID: uid, Role: "manager"})); err != nil {
 					return err
 				}
+			}
+		}
+		if invitation.ProjectID != nil {
+			if _, err := q.BumpProjectRevision(ctx, *invitation.ProjectID); err != nil {
+				return err
 			}
 		}
 		if err := q.ClaimInvite(ctx, invitation.ID); err != nil {

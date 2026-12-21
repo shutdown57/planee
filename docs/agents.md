@@ -6,7 +6,7 @@ Each client runs a local Planee MCP adapter. Named agent accounts appear in Plan
 
 1. As workspace owner, open **Workspace settings → Agents**. Create an account for each client. Use **Allow project creation** to let an account create projects.
 2. Issue a token for each account. Planee shows it once and it expires after 90 days. Rotate or revoke tokens on the same page.
-3. For an existing project, open its **People** tab and grant the agent access. **Contributor** can read the project, publish tasks and claim available tasks. **Manager** can also claim an empty project lead slot. An agent-created project includes the agent and the workspace owner as managers. Managers can assign or clear the project lead in **People**.
+3. For an existing project, open its **People** tab and grant the agent access. **Contributor** can read the project, publish tasks and claim available tasks. **Manager** can also claim an empty project lead slot. An agent-created project includes the agent and the workspace owner as managers. Managers can assign or clear the project lead in **People**. After adding the agent, open **Project grants** by its name to enable additional actions. Existing memberships start with their original capabilities.
 
 ## Install the adapter and skill
 
@@ -78,6 +78,26 @@ The adapter uses local MCP stdio and connects to the configured Planee instance 
 | `publish_backlog` | `POST /agent/workspaces/{workspace}/projects/{project}/tasks/batch` returns the ref, ID and URL of each created task. Requires a request key. |
 | `claim_task` | `POST /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/claim` returns the task and current version. The claim preserves its status. |
 | `update_task_status` | `PATCH /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/status` returns the updated task and new version. Requires the current version and assignment. |
+
+Clients can require confirmation for tools that change existing project data. Use an interactive Codex session for those calls when `codex exec` reports that interactive approval is unavailable. The project grant still applies when the client approves the call.
+
+### Expanded project tools
+
+| MCP tools | Grant and behavior |
+| --- | --- |
+| `list_board_cards`, `list_project_people`, `list_task_activity`, `list_dependencies`, `list_milestones`, `list_aging_work` | Project read. list_board_cards reads a saved Kanban column. list_project_people supplies IDs for assignments and mentions. list_task_activity, list_dependencies, list_milestones, and list_aging_work provide paginated project data. `list_tasks` supports status, assignee, text, and archived filters. |
+| `create_task`, `update_task`, `move_task`, `add_task_comment`, `add_dependency`, `remove_dependency`, `create_milestone`, `update_milestone`, `remove_milestone` | Tasks, Kanban, and schedule. create_task, update_task, move_task, add_task_comment, add_dependency, remove_dependency, create_milestone, update_milestone, remove_milestone. Choose the destination column and optionally a card to place the moved card before. |
+| `update_project`, `set_project_lead` | Project settings and lead. update_project changes name, description, or archive state. set_project_lead assigns a member or clears the lead. |
+| `list_project_messages`, `send_project_message`, `mark_project_chat_read` | Project chat. list_project_messages, send_project_message, and mark_project_chat_read use the current project conversation and the agent's identity. |
+| `list_project_invitations`, `invite_project_contributor`, `resend_project_invitation`, `revoke_project_invitation` | Contributor invitations. list_project_invitations, invite_project_contributor, resend_project_invitation, and revoke_project_invitation. Recipients must already be accepted human workspace members. |
+| `remove_project_contributor` | Contributor removal. remove_project_contributor removes an accepted human Contributor and clears their assignments. Human Managers manage Manager roles and agent access. |
+| `list_project_audit` | Project audit history. list_project_audit shows project actions, attribution, and timestamps. |
+
+Tasks and chat are available to either project role with the corresponding grant. Settings, invitations, membership and audit grants require an agent Manager and can only be granted by a human Project Manager.
+
+A task patch requires its current version. Omit untouched fields and send null to clear the assignee or either date. An edit or removal of a milestone, change to project settings, or lead assignment uses the project revision from `get_project`. Send it as `revision` in MCP or as a quoted `If-Match` header over HTTP. Gantt uses inclusive Gregorian dates and reports dependency date overlaps for active tasks. It preserves the dates you enter.
+
+Each expanded write takes a request key. Reuse it with the same request when the result is uncertain. Receipts are scoped to the agent, project, and operation. A stale version or revision requires a fresh read before making a revised request with a new key. Invitation receipts show `pending`, `sent`, `unknown`, or `development`. Use the same key to check an uncertain result. To try delivery again, explicitly resend the pending invitation with a new key. Development uses the server's mail log.
 
 ## Direct HTTP integrations
 

@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"planee/api/internal/agentapi"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -102,8 +104,9 @@ func TestMCPToolsAndGitWorktreeBinding(t *testing.T) {
 	}
 	defer session.Close()
 	tools, err := session.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 11 {
-		t.Fatalf("expected 11 Planee MCP tools, got %+v: %v", tools, err)
+	projectTools, contractErr := agentapi.ProjectTools()
+	if contractErr != nil || len(projectTools) == 0 || err != nil || len(tools.Tools) != 11+len(projectTools) {
+		t.Fatalf("expected legacy and project MCP tools, got %+v: %v %v", tools, err, contractErr)
 	}
 	call := func(name string, args map[string]any) map[string]any {
 		t.Helper()

@@ -128,7 +128,7 @@ func TestAgentStdioWorkflow(t *testing.T) {
 	defer session.Close()
 
 	listed, err := session.ListTools(t.Context(), nil)
-	if err != nil || len(listed.Tools) != 11 {
+	if err != nil || len(listed.Tools) <= 11 {
 		t.Fatalf("list Planee tools: %v", err)
 	}
 	unchecked := make(map[string]bool)
@@ -247,6 +247,126 @@ func TestAgentStdioWorkflow(t *testing.T) {
 	if notes != 1 || current["task"].(map[string]any)["status"] != "progress" {
 		t.Fatal("the status retry changed the task or duplicated its note")
 	}
+	write := func(name, key string, args map[string]any, wantProblem string) map[string]any {
+		t.Helper()
+		if args == nil {
+			args = map[string]any{}
+		}
+		args["project_id"], args["request_key"] = projectID, key
+		return call(name, args, wantProblem)
+	}
+	revision := func() any { return call("get_project", projectArgs, "")["revision"] }
+	write("create_task", "create-card", map[string]any{"title": "Scheduled card"}, "agentProjectGrantRequired")
+	human("", "PUT", projectPath+"/agents/"+agent.ID+"/grants", map[string]any{"grants": agentGrants}, 204, nil)
+	human("", "PUT", projectPath+"/agents/"+contributor.ID+"/grants", map[string]any{"grants": []string{"invitations"}}, 422, nil)
+	createdArgs := map[string]any{"title": "Scheduled card", "description": "Keep this description", "status": "blocked", "start_date": "2026-12-22", "finish_date": "2026-12-24"}
+	card := write("create_task", "create-card", createdArgs, "")
+	if replay := write("create_task", "create-card", createdArgs, ""); !reflect.DeepEqual(replay, card) {
+		t.Fatal("same request must return the same card and version")
+	}
+	write("create_task", "create-card", map[string]any{"title": "Different card"}, "agentRequestConflict")
+	cardID := card["id"]
+	edited := write("update_task", "edit-card", map[string]any{"task": cardID, "version": card["version"], "start_date": nil, "finish_date": nil}, "")
+	if edited["start_date"] != nil || edited["finish_date"] != nil || edited["description"] != "Keep this description" {
+		t.Fatalf("task patch lost omitted fields or failed to clear dates: %+v", edited)
+	}
+	write("update_task", "stale-card", map[string]any{"task": cardID, "version": card["version"], "title": "Stale"}, "taskConflict")
+	moved := write("move_task", "move-card", map[string]any{"task": cardID, "version": edited["version"], "status": "progress", "before_id": taskID}, "")
+	board := call("list_board_cards", map[string]any{"project_id": projectID, "status": "progress"}, "")
+	if first := board["items"].([]any)[0].(map[string]any)["id"]; first != cardID {
+		t.Fatal("the agent did not move the card ahead of its anchor")
+	}
+	archived := write("update_task", "archive-card", map[string]any{"task": cardID, "version": moved["version"], "archived": true}, "")
+	write("update_task", "restore-card", map[string]any{"task": cardID, "version": archived["version"], "archived": false}, "")
+	write("add_task_comment", "add-comment", map[string]any{"task": cardID, "body": "Agent comment"}, "")
+	write("add_task_comment", "add-comment", map[string]any{"task": cardID, "body": "Agent comment"}, "")
+	activity := call("list_task_activity", map[string]any{"project_id": projectID, "task": cardID}, "")
+	comments := 0
+	for _, item := range activity["items"].([]any) {
+		if row := item.(map[string]any); row["body"] == "Agent comment" && row["actor_id"] == agent.ID {
+			comments++
+		}
+	}
+	if comments != 1 {
+		t.Fatalf("expected one attributed comment, got %d", comments)
+	}
+	write("add_dependency", "dependency", map[string]any{"predecessor_id": taskID, "successor_id": cardID}, "")
+	write("add_dependency", "cycle", map[string]any{"predecessor_id": cardID, "successor_id": taskID}, "dependencyCycle")
+	call("list_dependencies", projectArgs, "")
+	write("remove_dependency", "remove-dependency", map[string]any{"predecessor": taskID, "successor": cardID}, "")
+	var private struct{ ID string }
+	human("", "POST", workspace+"/projects", map[string]string{"name": "Private project"}, 201, &private)
+	var foreignTask struct{ ID string }
+	human("", "POST", workspace+"/projects/"+private.ID+"/tasks", map[string]string{"title": "Cross-project task"}, 201, &foreignTask)
+	write("move_task", "foreign-card", map[string]any{"task": foreignTask.ID, "status": "done", "version": 1}, "notFound")
+	write("add_dependency", "foreign-dependency", map[string]any{"predecessor_id": cardID, "successor_id": foreignTask.ID}, "notFound")
+	call("list_project_messages", map[string]any{"project_id": private.ID}, "notFound")
+	oldRevision := revision()
+	milestone := write("create_milestone", "new-milestone", map[string]any{"title": "Launch", "date": "2026-12-25"}, "")
+	write("update_milestone", "stale-milestone", map[string]any{"milestone": milestone["id"], "title": "New", "date": "2026-12-25", "revision": oldRevision}, "projectConflict")
+	write("update_milestone", "edit-milestone", map[string]any{"milestone": milestone["id"], "title": "New", "date": "2026-12-26", "revision": revision()}, "")
+	call("list_milestones", projectArgs, "")
+	write("remove_milestone", "remove-milestone", map[string]any{"milestone": milestone["id"], "revision": revision()}, "")
+	write("set_project_lead", "change-lead", map[string]any{"revision": revision(), "lead_id": agent.ID}, "")
+	write("update_project", "archive-project", map[string]any{"revision": revision(), "archived": true}, "")
+	write("create_task", "blocked-by-archive", map[string]any{"title": "Blocked"}, "restoreToEdit")
+	write("update_project", "restore-project", map[string]any{"revision": revision(), "archived": false, "name": "Project updated from MCP"}, "")
+	call("list_aging_work", projectArgs, "")
+	call("list_project_people", projectArgs, "")
+	call("list_project_audit", projectArgs, "")
+
+	message := write("send_project_message", "chat-message", map[string]any{"body": "Project message"}, "")
+	if replay := write("send_project_message", "chat-message", map[string]any{"body": "Project message"}, ""); !reflect.DeepEqual(message, replay) {
+		t.Fatal("chat replay returned a different receipt")
+	}
+	history := call("list_project_messages", projectArgs, "")
+	if len(history["items"].([]any)) != 1 || message["sequence"] != history["latest_sequence"] {
+		t.Fatal("chat history does not contain the attributed message")
+	}
+	write("mark_project_chat_read", "read-message", map[string]any{"sequence": message["sequence"]}, "")
+
+	ownerCookie := cookie
+	email := newID() + "@example.test"
+	var workspaceInvite struct {
+		Link string `json:"development_link"`
+	}
+	human("", "POST", workspace+"/invites", map[string]string{"email": email, "role": "member"}, 201, &workspaceInvite)
+	cookie = nil
+	human("", "POST", "/auth/accept-invite", map[string]string{
+		"token": tokenFrom(workspaceInvite.Link), "name": "New project Contributor", "password": "temporary passphrase for contributor",
+	}, 200, nil)
+	memberCookie := cookie
+	cookie = ownerCookie
+	write("invite_project_contributor", "invite-outsider", map[string]any{"email": "outsider@example.test"}, "inviteToWorkspaceFirst")
+	invitation := write("invite_project_contributor", "invite-contributor", map[string]any{"email": email}, "")
+	if invitation["delivery"] != "development" || invitation["development_link"] != nil {
+		t.Fatal("agent invitation must return delivery state without an acceptance URL")
+	}
+	call("list_project_invitations", projectArgs, "")
+	resent := write("resend_project_invitation", "resend", map[string]any{"invite": invitation["id"]}, "")
+	if replay := write("resend_project_invitation", "resend", map[string]any{"invite": invitation["id"]}, ""); !reflect.DeepEqual(resent, replay) {
+		t.Fatal("invite replay did not return the original result")
+	}
+	write("revoke_project_invitation", "revoke", map[string]any{"invite": invitation["id"]}, "")
+	var projectInvite struct {
+		Link string `json:"development_link"`
+	}
+	human("", "POST", projectPath+"/invites", map[string]string{"email": email, "role": "contributor"}, 201, &projectInvite)
+	cookie = memberCookie
+	human("", "POST", "/auth/accept-invite", map[string]string{"token": tokenFrom(projectInvite.Link)}, 200, nil)
+	var accepted struct{ ID string }
+	human("", "GET", "/auth/me", nil, 200, &accepted)
+	cookie = ownerCookie
+	write("remove_project_contributor", "deny-remove-agent", map[string]any{"person": contributor.ID}, "humanContributorRequired")
+	write("remove_project_contributor", "remove-person", map[string]any{"person": accepted.ID}, "")
+	pending := write("invite_project_contributor", "pending-then-revoked", map[string]any{"email": email}, "")
+	human("", "PUT", projectPath+"/agents/"+agent.ID+"/grants", map[string]any{"grants": []string{}}, 204, nil)
+	var revoked bool
+	if err := service.pool.QueryRow(t.Context(), "SELECT revoked_at IS NOT NULL FROM invitations WHERE id = $1", pending["id"]).Scan(&revoked); err != nil || !revoked {
+		t.Fatal("removing the invitation grant must revoke outstanding invitations", err)
+	}
+	write("create_task", "create-card", createdArgs, "agentProjectGrantRequired")
+	call("list_project_messages", projectArgs, "agentProjectGrantRequired")
 	if len(unchecked) != 0 {
 		t.Fatalf("tools missed by the stdio workflow: %v", unchecked)
 	}

@@ -35,6 +35,10 @@ type pageInput struct {
 type taskListInput struct {
 	projectInput
 	pageInput
+	Archive  string `json:"archive,omitempty" jsonschema:"active (default), archived, or all"`
+	Status   string `json:"status,omitempty" jsonschema:"Filter by todo, progress, blocked, or done"`
+	Assignee string `json:"assignee_id,omitempty" jsonschema:"Filter by member ID or unassigned"`
+	Query    string `json:"q,omitempty" jsonschema:"Search task titles and descriptions"`
 }
 
 type createProjectInput struct {
@@ -106,13 +110,22 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return client.call(ctx, http.MethodPost, path+"/claim", "", nil)
 		})
-	addTool(server, "list_tasks", "agentTasks", "200", "List unarchived tasks with assignment, status, version, and a description excerpt. Follow next_after until it is empty.", read,
+	addTool(server, "list_tasks", "agentTasks", "200", "List and filter tasks with assignment, dates, status, rank, version, and a description excerpt. Follow next_after until it is empty.", read,
 		func(ctx context.Context, in taskListInput) (mcpOutput, error) {
 			path, err := client.projectPath(in.ProjectID)
 			if err != nil {
 				return nil, err
 			}
-			return client.call(ctx, http.MethodGet, path+"/tasks"+in.query(), "", nil)
+			query, err := url.ParseQuery(in.query()[1:])
+			if err != nil {
+				return nil, err
+			}
+			for key, value := range map[string]string{"archive": in.Archive, "status": in.Status, "assignee_id": in.Assignee, "q": in.Query} {
+				if value != "" {
+					query.Set(key, value)
+				}
+			}
+			return client.call(ctx, http.MethodGet, path+"/tasks?"+query.Encode(), "", nil)
 		})
 	addTool(server, "get_task", "agentTask", "200", "Read a task, its current version, and its latest 100 activity entries and comments, newest first.", read,
 		func(ctx context.Context, in taskInput) (mcpOutput, error) {
@@ -146,6 +159,7 @@ func NewServer(store Store, client *Client) *mcp.Server {
 			}
 			return client.call(ctx, http.MethodPatch, path+"/status", "", in.StatusForm)
 		})
+	registerProjectTools(server, client)
 	return server
 }
 

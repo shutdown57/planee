@@ -3,6 +3,7 @@ package agentapi
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 
@@ -10,8 +11,19 @@ import (
 )
 
 type contractOperation struct {
-	ID        string                      `json:"operationId"`
-	Responses map[string]contractResponse `json:"responses"`
+	MCPName     string `json:"x-mcp-tool"`
+	MCPStatus   string `json:"x-mcp-status"`
+	MCPAdditive bool   `json:"x-mcp-additive"`
+	Description string `json:"description"`
+	Parameters  []struct {
+		Name     string
+		In       string
+		Required bool
+		Schema   map[string]any
+	}
+	RequestBody contractResponse            `json:"requestBody"`
+	ID          string                      `json:"operationId"`
+	Responses   map[string]contractResponse `json:"responses"`
 }
 
 type contractResponse struct {
@@ -103,4 +115,82 @@ func (d contractDocument) resolve(value any, seen map[string]bool) (any, error) 
 	default:
 		return value, nil
 	}
+}
+
+// ProjectTool describes the transport binding for a new project tool in OpenAPI.
+type ProjectTool struct {
+	Name, Operation, Method, Path, Description, Status string
+	Input                                              map[string]any
+	PathArgs, QueryArgs                                []string
+	Write, Additive, Revision                          bool
+}
+
+// ProjectTools uses the same schemas as direct HTTP integrations.
+func ProjectTools() ([]ProjectTool, error) {
+	document, err := loadContract()
+	if err != nil {
+		return nil, err
+	}
+	var tools []ProjectTool
+	for path, methods := range document.Paths {
+		for method, operation := range methods {
+			if operation.MCPName == "" {
+				continue
+			}
+			tool := ProjectTool{Name: operation.MCPName, Operation: operation.ID, Method: strings.ToUpper(method),
+				Path:        strings.TrimPrefix(path, "/agent/workspaces/{workspace}/projects/{project}"),
+				Description: operation.Description, Status: operation.MCPStatus, Write: method != "get", Additive: operation.MCPAdditive}
+			properties := map[string]any{}
+			required := []string{}
+			if raw := operation.RequestBody.Content["application/json"].Schema; raw != nil {
+				resolved, err := document.resolve(raw, map[string]bool{})
+				if err != nil {
+					return nil, err
+				}
+				schema := resolved.(map[string]any)
+				for key, value := range schema["properties"].(map[string]any) {
+					properties[key] = value
+				}
+				if fields, ok := schema["required"].([]any); ok {
+					for _, field := range fields {
+						required = append(required, field.(string))
+					}
+				}
+			}
+			for _, parameter := range operation.Parameters {
+				name := parameter.Name
+				switch name {
+				case "workspace":
+					continue
+				case "project":
+					name = "project_id"
+				case "Idempotency-Key":
+					name = "request_key"
+				case "If-Match":
+					name = "revision"
+					tool.Revision = true
+				}
+				switch parameter.In {
+				case "path":
+					if parameter.Name != "project" {
+						tool.PathArgs = append(tool.PathArgs, name)
+					}
+				case "query":
+					tool.QueryArgs = append(tool.QueryArgs, name)
+				}
+				schema := parameter.Schema
+				if tool.Revision && name == "revision" {
+					schema = map[string]any{"type": "integer", "minimum": 1, "description": "Current revision from get_project"}
+				}
+				properties[name] = schema
+				if parameter.Required {
+					required = append(required, name)
+				}
+			}
+			tool.Input = map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}
+			tools = append(tools, tool)
+		}
+	}
+	sort.Slice(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
+	return tools, nil
 }

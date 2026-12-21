@@ -143,11 +143,15 @@ function validateReferences(value) {
 }
 validateReferences(openapi)
 
-const registrations = [...read('api/internal/agentclient/mcp.go').matchAll(/addTool\(server, "([^"]+)", "([^"]+)", "(\d{3})"/g)]
-const tools = registrations.map(match => '`' + match[1] + '`').sort()
-assert.ok(tools.length > 0)
+const legacyRegistrations = [...read('api/internal/agentclient/mcp.go').matchAll(/addTool\(server, "([^"]+)", "([^"]+)", "(\d{3})"/g)]
 const agentOperations = Object.entries(openapi.paths).filter(([path]) => path.startsWith('/agent/'))
   .flatMap(([, methods]) => Object.values(methods))
+const projectRegistrations = agentOperations.filter(operation => operation['x-mcp-tool'])
+  .map(operation => [undefined, operation['x-mcp-tool'], operation.operationId, operation['x-mcp-status']])
+const registrations = [...legacyRegistrations, ...projectRegistrations]
+const tools = registrations.map(match => '`' + match[1] + '`').sort()
+assert.ok(tools.length > 0)
+assert.equal(new Set(tools).size, tools.length, 'Duplicate MCP tool')
 assert.deepEqual([...new Set(registrations.map(match => match[2]))].sort(),
   agentOperations.map(operation => operation.operationId).sort(), 'MCP to HTTP operation coverage')
 for (const [, name, id, status] of registrations) {
@@ -157,7 +161,7 @@ for (const [, name, id, status] of registrations) {
 }
 for (const content of [en, fa]) {
   const reference = content['agent-reference'].sections.tools.blocks[0].table
-  assert.deepEqual(reference.rows.map(row => row[0]).sort(), tools, 'MCP tool coverage')
+  assert.deepEqual(reference.rows.flatMap(row => row[0].match(/`[a-z_]+`/g) ?? []).sort(), tools, 'MCP tool coverage')
 }
 
 const skill = read('skills/planee/SKILL.md')

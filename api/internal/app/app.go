@@ -177,6 +177,8 @@ func (a *App) HTTP() *fiber.App {
 	p.Get("/people", a.projectPeople)
 	p.Get("/agents", a.availableProjectAgents)
 	p.Post("/agents/:agent", a.grantProjectAgent)
+	p.Put("/agents/:agent/grants", a.saveAgentProjectGrants)
+	p.Get("/revision", a.projectRevision)
 	p.Put("/lead", a.setProjectLead)
 	p.Put("/people/:person", a.updateProjectMember)
 	p.Delete("/people/:person", a.removeProjectMember)
@@ -267,6 +269,9 @@ func problemResponse(c fiber.Ctx, err error) error {
 }
 
 func input(c fiber.Ctx, dst any) error {
+	if c.Locals(agentMutationKey) != nil {
+		return agentInput(c, dst)
+	}
 	if !c.Is("json") {
 		return problem(415, "jsonRequired", "Send a JSON request")
 	}

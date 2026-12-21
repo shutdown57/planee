@@ -55,22 +55,89 @@ const visible = computed(() => model.value.tasks.filter(task => (showArchived.va
   && (priority.value === 'all' || task.priority === priority.value)
   && (label.value === 'all' || task.labels.includes(label.value.slice('label:'.length)))))
 const readonly = computed(() => Boolean(project.value?.archived))
+const observedRevision = ref<number>()
+const settingsRevision = ref<number>()
+const settingsStale = ref(false)
+let revisionCheck: AbortController | undefined
+let revisionTimer: ReturnType<typeof setInterval> | undefined
+let loadOrder = 0
+let appliedLoad = 0
+
+function adoptSettings(detail: Project) {
+  Object.assign(settings, { name:detail.name, description:detail.description, archived:detail.archived })
+  settingsRevision.value = detail.revision
+  settingsStale.value = false
+}
+
+function applyProject(detail: Project, background: boolean) {
+  const previous = project.value
+  const dirty = previous && (settings.name !== previous.name || settings.description !== previous.description)
+  const changed = previous && (previous.name !== detail.name || previous.description !== detail.description || previous.archived !== detail.archived)
+  if (!background || !dirty) adoptSettings(detail)
+  else if (changed) settingsStale.value = true
+  else if (!settingsStale.value) settingsRevision.value = detail.revision
+  project.value = detail
+}
+
+async function reconcileProject() {
+  if (document.visibilityState !== 'visible' || loading.value || !project.value || revisionCheck) return
+  const path = base.value
+  const check = new AbortController()
+  revisionCheck = check
+  try {
+    const latest = await api<{ revision: number }>(path + '/revision', { signal: check.signal })
+    if (path !== base.value || check.signal.aborted || latest.revision === observedRevision.value) return
+    await load(path, check.signal, true)
+    if (path === base.value && !check.signal.aborted) agingRevision.value++
+  } catch (err) {
+    if (path !== base.value || check.signal.aborted) return
+    if (err instanceof RequestError && [401, 403, 404].includes(err.status)) {
+      failure.value = errorKey(err)
+      project.value = undefined
+      model.value = { tasks:[], dependencies:[], milestones:[] }
+      people.value = []
+    }
+  } finally { if (revisionCheck === check) revisionCheck = undefined }
+}
+
+onMounted(() => {
+  revisionTimer = setInterval(() => void reconcileProject(), 10_000)
+  document.addEventListener('visibilitychange', reconcileProject)
+  window.addEventListener('focus', reconcileProject)
+})
+onBeforeUnmount(() => {
+  clearInterval(revisionTimer)
+  revisionCheck?.abort()
+  document.removeEventListener('visibilitychange', reconcileProject)
+  window.removeEventListener('focus', reconcileProject)
+})
+
+function revisionHeader(revision?: number) {
+  return revision === undefined ? undefined : { 'If-Match': JSON.stringify(revision) }
+}
+
 
 function changeView(view: unknown) {
   if (typeof view === 'string') void router.replace({ query:{ ...route.query, view:view === 'board' ? undefined : view } })
 }
 
-async function load(path: string, signal?: AbortSignal) {
-  const [detail, work, members] = await Promise.all([
-    api<Project>(path, { signal }), api<ProjectTasks>(path + '/tasks', { signal }), api<Person[]>(path + '/people', { signal }),
+async function load(path: string, signal?: AbortSignal, background = false) {
+  const order = ++loadOrder
+  const detail = await api<Project>(path, { signal })
+  const [work, members] = await Promise.all([
+    api<ProjectTasks>(path + '/tasks', { signal }), api<Person[]>(path + '/people', { signal }),
   ])
-  if (signal?.aborted || path !== base.value) return
-  project.value = detail
+  if (signal?.aborted || path !== base.value || order < appliedLoad) return
+  appliedLoad = order
+  applyProject(detail, background)
+  observedRevision.value = detail.revision
   model.value = work
   people.value = members
-  Object.assign(settings, { name:detail.name, description:detail.description, archived:detail.archived })
 }
 watch(base, async (path, _, onCleanup) => {
+  revisionCheck?.abort()
+  revisionCheck = undefined
+  observedRevision.value = undefined
   const abort = new AbortController()
   onCleanup(() => abort.abort())
   loading.value = true
@@ -113,8 +180,9 @@ watch(() => notifications.value[0], (item) => {
 
 async function refresh() {
   if (activeView.value === 'aging') agingRevision.value++
-  try { model.value = await api<ProjectTasks>(base.value + '/tasks') }
-  catch (e) { error.value = errorKey(e) }
+  const path = base.value
+  try { await load(path, undefined, true) }
+  catch (e) { if (path === base.value) error.value = errorKey(e) }
 }
 async function loadPeople() {
   const path = base.value
@@ -138,9 +206,9 @@ async function saveLead(value: unknown) {
   leadBusy.value = true
   error.value = ''
   try {
-    const result = await api<Project>(path + '/lead', { method: 'PUT', body: { lead_id: value === 'none' ? null : value } })
-    if (path === base.value && project.value) project.value.lead_id = result.lead_id
-  } catch (err) { error.value = errorKey(err) }
+    const result = await api<Project>(path + '/lead', { method: 'PUT', headers: revisionHeader(project.value.revision), body: { lead_id: value === 'none' ? null : value } })
+    if (path === base.value && project.value) project.value = { ...result, role: project.value.role }
+  } catch (err) { error.value = errorKey(err); void reconcileProject() }
   finally { leadBusy.value = false }
 }
 function create(status: Task['status'] = 'todo') {
@@ -169,13 +237,14 @@ function patchDates(task: Task, start: string, finish: string) {
   return mutate('/tasks/' + task.id, 'PUT', { ...task, start_date:start, finish_date:finish })
 }
 async function saveSettings(archived = settings.archived) {
+  if (!project.value || settingsStale.value) return
   error.value = ''
   try {
-    const result = await api<Project>(base.value, { method:'PATCH', body:{ ...settings, archived } })
+    const result = await api<Project>(base.value, { method:'PATCH', headers:revisionHeader(settingsRevision.value), body:{ ...settings, archived } })
     project.value = { ...result, role:project.value?.role }
-    settings.archived = result.archived
+    adoptSettings(result)
     projectVersion.value++
-  } catch (e) { error.value = errorKey(e) }
+  } catch (e) { error.value = errorKey(e); void reconcileProject() }
 }
 </script>
 
@@ -209,7 +278,7 @@ async function saveSettings(archived = settings.archived) {
         <Button v-if="activeView === 'list'" size="sm" variant="ghost" :aria-pressed="showArchived" @click="showArchived = !showArchived"><Archive :size="15" aria-hidden="true" /> {{ showArchived ? $t('ui.showActive') : $t('ui.showArchived') }}</Button>
       </div>
       <TaskBoard v-if="activeView === 'board'" :tasks="visible.filter(t => !t.archived)" :people="people" :readonly="readonly" @edit="edit" @create="create" @move="move" />
-      <LazyProjectGantt v-else-if="activeView === 'gantt'" :tasks="model.tasks" :dependencies="model.dependencies" :milestones="model.milestones" :base="base" :readonly="readonly" @edit="edit" @patch-dates="patchDates" @changed="refresh" />
+      <LazyProjectGantt v-else-if="activeView === 'gantt'" :tasks="model.tasks" :dependencies="model.dependencies" :milestones="model.milestones" :base="base" :readonly="readonly" :revision="project.revision" @edit="edit" @patch-dates="patchDates" @changed="refresh" />
       <AgingWorkList v-else-if="activeView === 'aging'" :base="base" :people="people" :revision="agingRevision" @open="edit" />
       <section v-else-if="activeView === 'list'" class="project-task-list" :aria-label="$t('ui.projectTasks')">
         <EmptyState v-if="!visible.length" :title="$t(showArchived ? 'ui.noArchivedTasks' : 'ui.noMatchingTasks')"><template #icon><List /></template></EmptyState>
@@ -223,7 +292,7 @@ async function saveSettings(archived = settings.archived) {
       </section>
       <ChatThread v-else-if="activeView === 'chat' && chatId" :key="chatId" :workspace="wid" :conversation="chatId" :title="project.name" :readonly="readonly" />
       <section v-else-if="activeView === 'people'" class="max-w-3xl space-y-7">
-        <MembershipPanel :base="base" scope="project" :role="project.role || 'contributor'" @changed="refreshPeopleAndLead" />
+        <MembershipPanel :base="base" scope="project" :role="project.role || 'contributor'" :revision="observedRevision" @changed="refreshPeopleAndLead" />
         <Field v-if="project.role === 'manager' && !readonly" class="max-w-60 gap-2">
           <FieldLabel for="project-lead">{{ $t('agents.projectLead') }}</FieldLabel>
           <Select :model-value="project.lead_id || 'none'" :disabled="leadBusy" @update:model-value="saveLead">
@@ -235,7 +304,11 @@ async function saveSettings(archived = settings.archived) {
           <h2 class="min-w-0 break-words text-base font-semibold">{{ $t('ui.projectSettings') }}</h2>
           <Field class="gap-2"><FieldLabel for="edit-project-name">{{ $t('ui.projectName') }}</FieldLabel><Input dir="auto" id="edit-project-name" v-model="settings.name" required /></Field>
           <Field class="gap-2"><FieldLabel for="edit-project-description">{{ $t('ui.description') }}</FieldLabel><Textarea dir="auto" id="edit-project-description" v-model="settings.description" /></Field>
-          <div class="flex flex-wrap gap-2"><Button type="submit">{{ $t('ui.saveSettings') }}</Button><Button type="button" variant="outline" @click="saveSettings(!settings.archived)">{{ settings.archived ? $t('ui.restoreProject') : $t('ui.archiveProject') }}</Button></div>
+          <div v-if="settingsStale" role="status" class="space-y-2">
+            <p>{{ $t('errors.projectConflict') }}</p>
+            <Button type="button" variant="outline" @click="adoptSettings(project)">{{ $t('ui.loadSavedProject') }}</Button>
+          </div>
+          <div class="flex flex-wrap gap-2"><Button type="submit" :disabled="settingsStale">{{ $t('ui.saveSettings') }}</Button><Button type="button" variant="outline" :disabled="settingsStale" @click="saveSettings(!settings.archived)">{{ settings.archived ? $t('ui.restoreProject') : $t('ui.archiveProject') }}</Button></div>
         </form>
       </section>
       <template v-else-if="activeView === 'chat'">
@@ -248,7 +321,7 @@ async function saveSettings(archived = settings.archived) {
       </template>
         </TabsContent>
       </Tabs>
-      <TaskSheet :base="base" :task-id="editId" :people="people" :status="creationStatus" :open="creating || !!editId" :readonly="readonly" @close="closeTask" @saved="refresh" />
+      <TaskSheet :base="base" :task-id="editId" :people="people" :status="creationStatus" :open="creating || !!editId" :readonly="readonly" :project-revision="observedRevision" @close="closeTask" @saved="refresh" />
     </template>
   </div>
 </template>

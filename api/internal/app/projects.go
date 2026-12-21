@@ -98,6 +98,11 @@ func (a *App) updateProject(c fiber.Ctx) error {
 	}
 	var result db.Project
 	err := a.scoped(c, "manage", func(ctx context.Context, q *db.Queries, p db.Project) error {
+		if c.Get("If-Match") != "" {
+			if err := requireProjectRevision(c, p); err != nil {
+				return err
+			}
+		}
 		var err error
 		result, err = q.UpdateProject(ctx, db.UpdateProjectParams{ID: p.ID, WorkspaceID: p.WorkspaceID, Name: form.Name, Description: form.Description, Archived: form.Archived})
 		if err != nil {
@@ -108,6 +113,7 @@ func (a *App) updateProject(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	result.Revision++
 	return c.JSON(result)
 }
 
@@ -293,34 +299,36 @@ func (a *App) updateTask(c fiber.Ctx) error {
 	}
 	var task db.Task
 	err := a.scoped(c, "work", func(ctx context.Context, q *db.Queries, p db.Project) error {
-		if err := form.validate(ctx, q, p.ID); err != nil {
-			return err
-		}
 		old, err := q.GetTask(ctx, db.GetTaskParams{ID: c.Params("task"), ProjectID: p.ID})
 		if err != nil {
 			return err
 		}
-		task, err = q.UpdateTask(ctx, db.UpdateTaskParams{
-			ID: old.ID, ProjectID: p.ID, Title: form.Title, Description: form.Description, Status: form.Status,
-			Priority: form.Priority, AssigneeID: form.Assignee, Labels: form.Labels, Archived: form.Archived,
-			StartDate: form.Start, FinishDate: form.Finish, ExpectedVersion: form.Version,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return staleTask()
-		}
-		if err != nil {
-			return err
-		}
-		if err := a.recordTaskChange(ctx, q, c, p, old, task); err != nil {
-			return err
-		}
-		return nil
+		task, err = a.storeTaskUpdate(ctx, q, c, p, old, form)
+		return err
 	})
 	if err != nil {
 		return err
 	}
 	a.wake.notify()
 	return c.JSON(task)
+}
+
+func (a *App) storeTaskUpdate(ctx context.Context, q *db.Queries, c fiber.Ctx, p db.Project, old db.Task, form taskForm) (db.Task, error) {
+	if err := form.validate(ctx, q, p.ID); err != nil {
+		return db.Task{}, err
+	}
+	task, err := q.UpdateTask(ctx, db.UpdateTaskParams{
+		ID: old.ID, ProjectID: p.ID, Title: form.Title, Description: form.Description, Status: form.Status,
+		Priority: form.Priority, AssigneeID: form.Assignee, Labels: form.Labels, Archived: form.Archived,
+		StartDate: form.Start, FinishDate: form.Finish, ExpectedVersion: form.Version,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return task, staleTask()
+	}
+	if err != nil {
+		return task, err
+	}
+	return task, a.recordTaskChange(ctx, q, c, p, old, task)
 }
 
 func staleTask() error {
@@ -403,6 +411,12 @@ func (a *App) recordTaskChange(ctx context.Context, q *db.Queries, c fiber.Ctx, 
 	if assignment {
 		changes = append(changes, "assignee")
 	}
+	if old.Title != task.Title || old.Description != task.Description || old.Priority != task.Priority || !slices.Equal(old.Labels, task.Labels) {
+		changes = append(changes, "task details")
+	}
+	if old.Rank != task.Rank && old.Status == task.Status {
+		changes = append(changes, "board position")
+	}
 	if old.Status != task.Status {
 		changes = append(changes, "status to "+statusName(task.Status))
 	}
@@ -421,6 +435,9 @@ func (a *App) recordTaskChange(ctx context.Context, q *db.Queries, c fiber.Ctx, 
 	}
 	if err := a.entry(ctx, q, c, task.ID, "activity", "Changed "+strings.Join(changes, ", ")); err != nil {
 		return err
+	}
+	if !assignment && old.Status == task.Status && old.StartDate == task.StartDate && old.FinishDate == task.FinishDate {
+		return nil
 	}
 	recipients := []string{old.CreatedBy}
 	if old.AssigneeID != nil {
@@ -580,6 +597,11 @@ func (a *App) saveMilestone(c fiber.Ctx, id string) error {
 	var result db.Milestone
 	status := 200
 	err := a.scoped(c, "work", func(ctx context.Context, q *db.Queries, p db.Project) error {
+		if id != "" && c.Get("If-Match") != "" {
+			if err := requireProjectRevision(c, p); err != nil {
+				return err
+			}
+		}
 		var err error
 		if id == "" {
 			status = 201
@@ -597,6 +619,11 @@ func (a *App) saveMilestone(c fiber.Ctx, id string) error {
 
 func (a *App) removeMilestone(c fiber.Ctx) error {
 	err := a.scoped(c, "work", func(ctx context.Context, q *db.Queries, p db.Project) error {
+		if c.Get("If-Match") != "" {
+			if err := requireProjectRevision(c, p); err != nil {
+				return err
+			}
+		}
 		return changed(q.DeleteMilestone(ctx, db.DeleteMilestoneParams{ID: c.Params("milestone"), ProjectID: p.ID}))
 	})
 	if err != nil {

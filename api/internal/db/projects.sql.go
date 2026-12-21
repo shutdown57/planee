@@ -105,7 +105,7 @@ func (q *Queries) CreateMilestone(ctx context.Context, arg CreateMilestoneParams
 }
 
 const createProject = `-- name: CreateProject :one
-INSERT INTO projects (id, workspace_id, name, description) VALUES ($1,$2,$3,$4) RETURNING id, workspace_id, name, description, archived, lead_id
+INSERT INTO projects (id, workspace_id, name, description) VALUES ($1,$2,$3,$4) RETURNING id, workspace_id, name, description, archived, lead_id, revision
 `
 
 type CreateProjectParams struct {
@@ -130,6 +130,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Description,
 		&i.Archived,
 		&i.LeadID,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -222,7 +223,7 @@ func (q *Queries) DeleteMilestone(ctx context.Context, arg DeleteMilestoneParams
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, workspace_id, name, description, archived, lead_id FROM projects WHERE id = $1 AND workspace_id = $2
+SELECT id, workspace_id, name, description, archived, lead_id, revision FROM projects WHERE id = $1 AND workspace_id = $2
 `
 
 type GetProjectParams struct {
@@ -240,6 +241,7 @@ func (q *Queries) GetProject(ctx context.Context, arg GetProjectParams) (Project
 		&i.Description,
 		&i.Archived,
 		&i.LeadID,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -372,7 +374,7 @@ func (q *Queries) ListMilestones(ctx context.Context, projectID string) ([]Miles
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT p.id, p.workspace_id, p.name, p.description, p.archived, p.lead_id, m.role FROM projects p JOIN project_members m ON m.project_id = p.id
+SELECT p.id, p.workspace_id, p.name, p.description, p.archived, p.lead_id, p.revision, m.role FROM projects p JOIN project_members m ON m.project_id = p.id
 WHERE p.workspace_id = $1 AND m.user_id = $2 ORDER BY p.archived, p.name, p.id
 `
 
@@ -388,6 +390,7 @@ type ListProjectsRow struct {
 	Description string  `json:"description"`
 	Archived    bool    `json:"archived"`
 	LeadID      *string `json:"lead_id"`
+	Revision    int64   `json:"revision"`
 	Role        string  `json:"role"`
 }
 
@@ -407,6 +410,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 			&i.Description,
 			&i.Archived,
 			&i.LeadID,
+			&i.Revision,
 			&i.Role,
 		); err != nil {
 			return nil, err
@@ -460,7 +464,7 @@ func (q *Queries) ListTasks(ctx context.Context, projectID string) ([]Task, erro
 }
 
 const lockProject = `-- name: LockProject :one
-SELECT id, workspace_id, name, description, archived, lead_id FROM projects WHERE id = $1 AND workspace_id = $2 FOR UPDATE
+SELECT id, workspace_id, name, description, archived, lead_id, revision FROM projects WHERE id = $1 AND workspace_id = $2 FOR UPDATE
 `
 
 type LockProjectParams struct {
@@ -478,6 +482,7 @@ func (q *Queries) LockProject(ctx context.Context, arg LockProjectParams) (Proje
 		&i.Description,
 		&i.Archived,
 		&i.LeadID,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -716,7 +721,7 @@ func (q *Queries) UpdateMilestone(ctx context.Context, arg UpdateMilestoneParams
 
 const updateProject = `-- name: UpdateProject :one
 UPDATE projects SET name = $3, description = $4, archived = $5
-WHERE id = $1 AND workspace_id = $2 RETURNING id, workspace_id, name, description, archived, lead_id
+WHERE id = $1 AND workspace_id = $2 RETURNING id, workspace_id, name, description, archived, lead_id, revision
 `
 
 type UpdateProjectParams struct {
@@ -743,6 +748,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		&i.Description,
 		&i.Archived,
 		&i.LeadID,
+		&i.Revision,
 	)
 	return i, err
 }

@@ -11,7 +11,7 @@ import { priorities, stages, type Person, type Task, type TaskEntry } from '~/li
 
 const { timestampLabel } = usePlaneeFormats()
 const { activityText } = useSystemMessages()
-const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean; projectLink?: string }>()
+const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean; projectLink?: string; projectRevision?: number }>()
 const emit = defineEmits<{ close: []; saved: [task: Task]; unavailable: [code: string] }>()
 const form = reactive({ title:'', description:'', status:'todo' as Task['status'], priority:'none' as Task['priority'], assignee_id:'', labels:'', start_date:'', finish_date:'', version:0, archived:false })
 const entries = ref<TaskEntry[]>([])
@@ -63,6 +63,27 @@ watch([() => props.open, () => props.taskId, () => props.base], ([open], _, onCl
   mentions.value = []
   void load(abort.signal)
 }, { immediate:true })
+
+watch(() => props.projectRevision, async (_, previous, onCleanup) => {
+  if (previous === undefined || !props.open || !props.taskId || loading.value || busy.value) return
+  const abort = new AbortController()
+  onCleanup(() => abort.abort())
+  const path = props.base + '/tasks/' + props.taskId
+  try {
+    const result = await api<{task:Task;entries:TaskEntry[]}>(path, { signal: abort.signal })
+    if (abort.signal.aborted || path !== props.base + '/tasks/' + props.taskId) return
+    entries.value = result.entries
+    if (form.version !== result.task.version) {
+      stale.value = true
+      if (!error.value) error.value = 'errors.taskConflict'
+    }
+  } catch (err) {
+    if (!abort.signal.aborted && err instanceof RequestError && [401, 403, 404].includes(err.status)) {
+      error.value = errorKey(err)
+      emit('unavailable', error.value)
+    }
+  }
+})
 
 async function save(archived = form.archived) {
   busy.value = true

@@ -45,7 +45,7 @@ The OpenAPI download supplies exact methods, schemas, limits, and errors. Group 
 | --- | --- |
 | [Sign-in](/help/account#sign-in) and [password reset](/help/account#reset) | `login` `logout` `me` `forgot` `reset` |
 | [Accept an invitation](/help/account#join) | `inviteInfo` `acceptInvite` |
-| [Workspaces and projects](/help/projects#workspace) and [project settings](/help/projects#archive) | `workspaces` `projects` `createProject` `project` `updateProject` |
+| [Workspaces and projects](/help/projects#workspace) and [project settings](/help/projects#archive) | `workspaces` `projects` `createProject` `project` `updateProject` `projectRevision` |
 | [My Tasks](/help/find-work#my-tasks), [search](/help/find-work#search), and [aging](/help/projects#aging) | `myTasks` `workspaceMyTasks` `search` `agingWork` |
 | [Tasks](/help/tasks#details), [Kanban](/help/tasks#board), and [comments](/help/tasks#discussion) | `tasks` `createTask` `task` `updateTask` `moveTask` `addComment` |
 | [Dependencies](/help/schedule#dependency) and [milestones](/help/schedule#milestone) | `addDependency` `removeDependency` `createMilestone` `updateMilestone` `removeMilestone` |
@@ -53,8 +53,13 @@ The OpenAPI download supplies exact methods, schemas, limits, and errors. Group 
 | [Invitations](/help/people#invite) | `listInvitations` `invite` `resendInvite` `revokeInvite` `p_listInvitations` `p_invite` `p_resendInvite` `p_revokeInvite` |
 | [Membership and audit](/help/people#manage) | `workspacePeople` `updateWorkspaceMember` `removeWorkspaceMember` `workspaceAudit` `projectPeople` `updateProjectMember` `removeProjectMember` `projectAudit` |
 | [Workspace settings](/help/people#workspace-settings), [recovery](/help/people#recovery), and [lead](/help/people#lead) | `updateWorkspace` `transferWorkspace` `recoveryProjects` `recoverProject` `setProjectLead` |
-| [Agent provisioning](/help/agents#provision) and [tokens](/help/agents#credentials) | `workspaceAgents` `createAgent` `updateAgent` `issueAgentToken` `revokeAgentToken` `availableProjectAgents` `grantProjectAgent` |
+| [Agent provisioning](/help/agents#provision) and [tokens](/help/agents#credentials) | `workspaceAgents` `createAgent` `updateAgent` `issueAgentToken` `revokeAgentToken` `availableProjectAgents` `grantProjectAgent` `setProjectAgentGrants` |
 | [Agent HTTP API](/help/agent-reference#http) | `agentMe` `agentProjects` `agentCreateProject` `agentProject` `agentClaimProject` `agentTasks` `agentBatchCreate` `agentTask` `agentClaimTask` `agentTaskStatus` |
+| [Agent tasks, Kanban and activity](/help/agent-reference#tools) | `agentListProjectPeople` `agentBoardCards` `agentListTaskActivity` `agentCreateTask` `agentEditTask` `agentMoveTask` `agentAddTaskComment` `agentListAgingWork` |
+| [Agent Gantt scheduling](/help/agent-reference#tools) | `agentListDependencies` `agentAddDependency` `agentRemoveDependency` `agentListMilestones` `agentCreateMilestone` `agentUpdateMilestone` `agentRemoveMilestone` |
+| [Agent project settings, lead and audit](/help/agent-reference#tools) | `agentEditProject` `agentSetProjectLead` `agentListProjectAudit` |
+| [Agent project chat](/help/agent-reference#tools) | `agentChatHistory` `agentSendChat` `agentMarkChatRead` |
+| [Agent Contributor access](/help/agent-reference#tools) | `agentListInvites` `agentCreateInvite` `agentResendInvite` `agentRevokeInvite` `agentRemoveContributor` |
 
 ## Verification
 
@@ -63,3 +68,17 @@ The OpenAPI download supplies exact methods, schemas, limits, and errors. Group 
 - **Agent contract evidence** includes the built stdio workflow in `api/internal/app/agent_stdio_test.go` and schema checks in `api/internal/agentapi/contract_test.go`. The [agent setup and verification guide](agents.md) lists the client skill scenarios.
 - Run `npm --prefix web run test:help` for bilingual structure, internal links, screen links, routes, and integration inventory checks. Run `make verify` for generated output, private downloads, role workflows, and browser accessibility in the isolated stack.
 - Use task-focused, numbered instructions, role prerequisites, and a result the reader can verify. Keep onboarding exercises, support procedures, and lookup material easy to find. [Diátaxis](https://diataxis.fr/), [Google’s procedure guidelines](https://developers.google.com/style/procedures), [W3C WCAG 2.2](https://www.w3.org/TR/WCAG22/), [GitLab documentation workflow](https://docs.gitlab.com/development/documentation/workflow/)
+
+## Expanded agent project workflow
+
+| Human workflow | Agent coverage and grant | Verification |
+| --- | --- | --- |
+| Task list, search, detail, activity, create, edit, assignment, archive, restore | Task read tools and `create_task`, `update_task`; tasks grant for writes | HTTP contract, built adapter, task-sheet browser workflow |
+| Kanban status and rank | `list_board_cards`, `move_task`; tasks grant for moves | Built adapter checks persisted anchor order, browser observes changes |
+| Gantt dates, dependencies, milestones | Task edits and dependency and milestone tools; tasks grant for writes | Built adapter checks nullable dates, stale revisions, and cycles; browser observes chart updates |
+| Task comments and mentions | `add_task_comment`; tasks grant | Built adapter checks attribution and replay |
+| Project chat and read state | Project message tools; chat grant | Built adapter, browser message delivery |
+| Aging, settings, archive, lead, audit | Aging read tool; separate settings and audit grants | Built adapter checks archive and restore, lead, audit |
+| Project Contributor invitations and access removal | Invitations and membership grants independently | Built adapter checks membership, replay, revocation, and delivery |
+| Role and agent authorization management | Human Project Manager manages agent grants, agent membership, and human Manager roles | Browser grant controls and server permission checks |
+| Workspace setup, token administration and private DMs | Existing human workflow | Existing authorization and workspace tests |

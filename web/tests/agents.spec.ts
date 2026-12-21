@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-test('workspace owner provisions an agent and manages its project access', async ({ page, request }) => {
+test('workspace owner delegates project work and sees agent updates', async ({ page, request }) => {
+  test.setTimeout(60_000)
   const invite = process.env.PLANEE_TEST_AGENT_OWNER_LINK
   test.skip(!invite, 'Set PLANEE_TEST_AGENT_OWNER_LINK to a fresh development bootstrap invitation.')
   await page.goto(invite!)
@@ -70,6 +71,96 @@ test('workspace owner provisions an agent and manages its project access', async
   expect(claimed.status()).toBe(200)
   await page.reload()
   await expect(page.getByText('Project lead · Codex browser test')).toBeVisible()
+
+  const grants = page.getByRole('button', { name: /Project grants for Codex browser test/ })
+  const beforeGrant = await request.post(projectAPI + '/tasks', {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-board-card' },
+    data: { title: 'Agent-managed delivery' },
+  })
+  expect(beforeGrant.status()).toBe(403)
+  await grants.click()
+  const grantDialog = page.getByRole('dialog', { name: /Project grants for Codex browser test/ })
+  await grantDialog.getByRole('checkbox', { name: 'Tasks, Kanban, and schedule' }).check()
+  await grantDialog.getByRole('checkbox', { name: 'Project chat' }).check()
+  await grantDialog.getByRole('button', { name: 'Save settings' }).click()
+  await expect(grantDialog).toBeHidden()
+  await expect.poll(async () => (await (await request.get(projectAPI, { headers: agentHeaders })).json()).grants)
+    .toEqual(['chat', 'tasks'])
+
+  const syncProjectView = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.getByRole('tab', { name: 'Kanban' }).click()
+  const created = await request.post(projectAPI + '/tasks', {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-board-card' },
+    data: { title: 'Agent-managed delivery', start_date: '2026-12-22', finish_date: '2026-12-24' },
+  })
+  expect(created.status()).toBe(201)
+  const card = await created.json()
+  const moved = await request.post(projectAPI + '/tasks/' + card.id + '/move', {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-board-move' },
+    data: { version: card.version, status: 'progress', before_id: taskID },
+  })
+  expect(moved.status()).toBe(200)
+  await syncProjectView()
+  const inProgress = page.getByRole('group', { name: 'In progress', exact: true })
+  await expect(inProgress.locator('.task-title')).toHaveText(['Agent-managed delivery', 'Agent tutorial task'])
+
+  await inProgress.getByRole('button', { name: 'Agent-managed delivery', exact: true }).click()
+  const title = page.getByLabel('Title', { exact: true })
+  await title.fill('A human draft')
+  const changed = await request.patch(projectAPI + '/tasks/' + card.id, {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-board-edit' },
+    data: { version: (await moved.json()).version, title: 'Updated by the agent' },
+  })
+  expect(changed.status()).toBe(200)
+  const comment = await request.post(projectAPI + '/tasks/' + card.id + '/comments', {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-task-comment' }, data: { body: 'An agent added this comment.' },
+  })
+  expect(comment.status()).toBe(200)
+  await syncProjectView()
+  await expect(page.getByText('An agent added this comment.', { exact: true })).toBeVisible()
+  await expect(title).toHaveValue('A human draft')
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+
+  await page.getByRole('tab', { name: 'Gantt' }).click()
+  await expect(page.locator('.gantt_task_line').filter({ hasText: 'Updated by the agent' })).toBeVisible()
+  const milestone = await request.post(projectAPI + '/milestones', {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-gantt-milestone' },
+    data: { title: 'Agent milestone', date: '2026-12-25' },
+  })
+  expect(milestone.status()).toBe(201)
+  await syncProjectView()
+  const links = page.getByRole('region', { name: 'Dependencies and milestones' })
+  await expect(links.getByRole('button', { name: 'Agent milestone', exact: true })).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Chat' }).click()
+  const message = await request.post(projectAPI + '/chat', {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-project-message' },
+    data: { body: 'An agent sent this project message.' },
+  })
+  expect(message.status()).toBe(201)
+  await expect(page.getByText('An agent sent this project message.', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'People' }).click()
+  await grants.click()
+  await grantDialog.getByRole('checkbox', { name: 'Tasks, Kanban, and schedule' }).uncheck()
+  await grantDialog.getByRole('button', { name: 'Save settings' }).click()
+  await expect.poll(async () => (await (await request.get(projectAPI, { headers: agentHeaders })).json()).grants)
+    .toEqual(['chat'])
+  const afterRevoke = await request.post(projectAPI + '/tasks', {
+    headers: { ...agentHeaders, 'Idempotency-Key': 'browser-board-card' },
+    data: { title: 'Agent-managed delivery', start_date: '2026-12-22', finish_date: '2026-12-24' },
+  })
+  expect(afterRevoke.status()).toBe(403)
+
+  await page.getByRole('button', { name: 'Language', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'فارسی' }).click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await page.getByRole('button', { name: /مجوزهای پروژه برای/ }).click()
+  await expect(page.getByRole('checkbox', { name: 'گفت‌وگوی پروژه' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'وظایف، کانبان و زمان‌بندی' })).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'زبان', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'English' }).click()
 
   await page.getByRole('link', { name: 'Workspace settings' }).click()
   await row.getByRole('button', { name: 'Revoke token' }).click()

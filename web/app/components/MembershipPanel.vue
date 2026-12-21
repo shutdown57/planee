@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '~/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Badge } from '~/components/ui/badge'
-import { type Person, type Invitation, type InvitationResult } from '~/lib/types'
+import { projectAgentGrants, type ProjectAgentGrant, type Person, type Invitation, type InvitationResult } from '~/lib/types'
 
 const { timestampLabel } = usePlaneeFormats()
 const { t, te } = useI18n()
@@ -21,7 +21,7 @@ function auditText(action: string) {
   const key = 'audit.' + action.replaceAll('.', '_')
   return t(te(key) ? key : 'audit.update')
 }
-const props = defineProps<{ base: string; scope: 'workspace' | 'project'; role: string | null }>()
+const props = defineProps<{ base: string; scope: 'workspace' | 'project'; role: string | null; revision?: number }>()
 const emit = defineEmits<{ changed: [] }>()
 const { user, notifications, loadWorkspaces } = usePlanee()
 const platformWorkspaceAccess = computed(() => props.scope === 'workspace' && user.value?.platform_admin)
@@ -31,6 +31,25 @@ const people = ref<Person[]>([])
 const availableAgents = ref<Pick<Person, 'id' | 'name'>[]>([])
 const selectedAgent = ref('')
 const agentRole = ref('contributor')
+const grantPerson = ref<Person>()
+const grantsOpen = ref(false)
+const selectedGrants = ref<ProjectAgentGrant[]>([])
+const grantOptions = computed(() => grantPerson.value?.role === 'manager' ? projectAgentGrants : ['tasks', 'chat'] as const)
+function editGrants(person: Person) {
+  grantPerson.value = person
+  selectedGrants.value = grantOptions.value.filter(grant => person.agent_grants?.includes(grant))
+  grantsOpen.value = true
+}
+function toggleGrant(grant: ProjectAgentGrant, checked: unknown) {
+  selectedGrants.value = selectedGrants.value.filter(value => value !== grant)
+  if (checked === true) selectedGrants.value.push(grant)
+}
+async function saveGrants() {
+  const person = grantPerson.value
+  if (!person || busy.value) return
+  grantsOpen.value = false
+  await run(() => api(props.base + '/agents/' + person.id + '/grants', { method: 'PUT', body: { grants: selectedGrants.value } }))
+}
 const invites = ref<Invitation[]>([])
 const audit = ref<{ id: number; actor_name?: string; action: string; subject: string; created_at: string }[]>([])
 const showAudit = ref(false)
@@ -56,8 +75,8 @@ function restoreConfirmationFocus(event: Event) {
   target?.focus({ preventScroll: true })
 }
 
-async function load() {
-  loading.value = true
+async function load(background = false) {
+  if (!background) loading.value = true
   try {
     people.value = await api<Person[]>(props.base + '/people')
     if (props.scope === 'project' && canRole.value) {
@@ -71,7 +90,8 @@ async function load() {
   finally { loading.value = false }
 }
 onMounted(() => { void load() })
-watch(() => props.base, () => { showAudit.value = false; void load() })
+watch(() => props.base, () => { showAudit.value = false; grantsOpen.value = false; void load() })
+watch(() => props.revision, () => { if (!busy.value) void load(true) })
 watch(() => notifications.value[0], item => {
   if (item?.kind !== 'invitation_accepted') return
   const namespace = '/workspaces/' + item.workspace_id + (item.project_id ? '/projects/' + item.project_id : '')
@@ -185,10 +205,26 @@ function canRemove(person: Person) {
           <SelectContent v-else><SelectItem value="manager">{{ $t('ui.manager') }}</SelectItem><SelectItem value="contributor">{{ $t('ui.contributor') }}</SelectItem></SelectContent>
         </Select>
         <Badge v-else variant="secondary" class="capitalize">{{ roleText(person.role) }}</Badge>
+        <Button v-if="scope === 'project' && canRole && person.kind === 'agent'" variant="outline" size="sm" :disabled="busy" :aria-label="$t('agents.grantsFor', { name: isolate(person.name) })" @click="editGrants(person)">{{ $t('agents.grants') }}</Button>
         <Button v-if="canRemove(person)" variant="ghost" size="sm" :disabled="busy" @click="confirmAction($t('ui.removePerson', { name: isolate(person.name) }), $t(scope === 'project' ? 'ui.removeProjectAccess' : 'ui.removeWorkspaceAccess'), () => api(base + '/people/' + person.id, { method: 'DELETE' }))">{{ $t('ui.remove') }}</Button>
         <Button v-if="scope === 'workspace' && canRole && hasWorkspaceOwner && person.role !== 'owner' && person.kind !== 'agent' && person.id !== user?.id" variant="ghost" size="sm" :disabled="busy" @click="transferOwnership(person)">{{ $t('ui.transferOwnershipConfirm') }}</Button>
       </li>
     </Card>
+    <Dialog v-model:open="grantsOpen">
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{{ $t('agents.grantsFor', { name: isolate(grantPerson?.name || '') }) }}</DialogTitle>
+          <DialogDescription>{{ $t('agents.grantsDescription') }}</DialogDescription>
+        </DialogHeader>
+        <form class="space-y-3" @submit.prevent="saveGrants">
+          <div v-for="grant in grantOptions" :key="grant" class="flex items-center gap-2">
+            <input :id="'agent-grant-' + grant" type="checkbox" class="size-4 accent-primary" :checked="selectedGrants.includes(grant)" @change="toggleGrant(grant, ($event.target as HTMLInputElement).checked)" />
+            <label :for="'agent-grant-' + grant" class="text-sm">{{ $t('agents.projectGrants.' + grant) }}</label>
+          </div>
+          <Button type="submit" :disabled="busy">{{ $t('ui.saveSettings') }}</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
     <form v-if="availableAgents.length" class="flex flex-wrap items-end gap-2" @submit.prevent="grantAgent">
       <Field class="gap-2">
         <FieldLabel for="project-agent">{{ $t('agents.account') }}</FieldLabel>

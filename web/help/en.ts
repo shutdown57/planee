@@ -761,6 +761,9 @@ export default {
           },
           {
             "text": "The workspace Owner can change Allow project creation for an existing agent in Agents. An agent-created project includes that agent and the workspace Owner as managers. Agent names are visible on assignments and task activity."
+          },
+          {
+            "text": "A human Project Manager can use Project grants in People to enable task editing, Kanban ranking, schedules, project settings, chat, invitations, Contributor removal, or audit history. Each grant can be revoked independently."
           }
         ]
       },
@@ -993,6 +996,38 @@ export default {
                 [
                   "`update_task_status`",
                   "Update an assigned task using its current version and optional progress note. The response includes the new version."
+                ],
+                [
+                  "`create_task`, `update_task`, `list_task_activity`",
+                  "Create, assign, edit, archive, or restore a task. Read older activity and comments."
+                ],
+                [
+                  "`list_board_cards`, `move_task`",
+                  "Read card order and move a card to another column or place it before another card."
+                ],
+                [
+                  "`list_dependencies`, `add_dependency`, `remove_dependency`",
+                  "Read dependency date conflicts and manage finish-to-start dependencies."
+                ],
+                [
+                  "`list_milestones`, `create_milestone`, `update_milestone`, `remove_milestone`",
+                  "Manage schedule milestones. Set task dates with update_task."
+                ],
+                [
+                  "`add_task_comment`, `list_project_people`, `list_aging_work`",
+                  "Add comments and mentions, find project members, and read Aging work."
+                ],
+                [
+                  "`update_project`, `set_project_lead`, `list_project_audit`",
+                  "Manage project settings and lead, or read the project audit history."
+                ],
+                [
+                  "`list_project_messages`, `send_project_message`, `mark_project_chat_read`",
+                  "Read, send and mark messages in the project conversation."
+                ],
+                [
+                  "`list_project_invitations`, `invite_project_contributor`, `resend_project_invitation`, `revoke_project_invitation`, `remove_project_contributor`",
+                  "Manage invitations and Contributor access with separate grants. Invite existing workspace members."
                 ]
               ]
             }
@@ -1029,6 +1064,9 @@ export default {
       "retries": {
         "title": "Retry safely",
         "blocks": [
+          {
+            "text": "For expanded writes, send a fresh request_key. After a timeout, replay the original key and request. Use the task version for task edits and the project revision for milestone edits or deletion, project settings and lead changes."
+          },
           {
             "list": [
               "Use a unique `request_key` for each project creation or batch through MCP, or `Idempotency-Key` over HTTP. Keys are 1 to 128 ASCII letters, digits, dashes or underscores.",

@@ -32,8 +32,12 @@ func TestAgingWorkUpgradesExistingData(t *testing.T) {
 	}
 	if _, err := migrator.ExecContext(ctx, `
 		INSERT INTO users (id, email, name, password_hash) VALUES ('owner', 'owner@example.test', 'Owner', 'test-only');
+		INSERT INTO users (id, email, name, password_hash, kind) VALUES ('legacy-agent', 'legacy@agents.invalid', 'Legacy agent', '', 'agent');
 		INSERT INTO workspaces (id, name) VALUES ('workspace', 'Legacy workspace');
+		INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('workspace', 'legacy-agent', 'member');
+		INSERT INTO agents (user_id, workspace_id) VALUES ('legacy-agent', 'workspace');
 		INSERT INTO projects (id, workspace_id, name) VALUES ('project', 'workspace', 'Legacy project');
+		INSERT INTO project_members (project_id, workspace_id, user_id, role) VALUES ('project', 'workspace', 'legacy-agent', 'contributor');
 		INSERT INTO tasks (id, project_id, created_by, title, status, archived) VALUES
 			('active', 'project', 'owner', 'Active work', 'progress', false),
 			('archived', 'project', 'owner', 'Archived work', 'blocked', true),
@@ -43,6 +47,15 @@ func TestAgingWorkUpgradesExistingData(t *testing.T) {
 	}
 	if err := goose.UpContext(ctx, migrator, migrations); err != nil {
 		t.Fatal(err)
+	}
+
+	var grantCount int
+	if err := migrator.QueryRowContext(ctx, `
+		SELECT cardinality(pm.agent_grants)
+		FROM project_members pm JOIN projects p ON p.id = pm.project_id
+		WHERE pm.user_id = 'legacy-agent' AND pm.role = 'contributor' AND p.revision = 1
+	`).Scan(&grantCount); err != nil || grantCount != 0 {
+		t.Fatalf("legacy agent membership should retain its role and receive no grants: count=%d, error=%v", grantCount, err)
 	}
 
 	var snapshots int

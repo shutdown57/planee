@@ -1,6 +1,8 @@
 export interface User { id: string; email: string; name: string }
 export interface SessionUser extends User { platform_admin: boolean }
-export interface Person extends User { role: string; kind?: 'human' | 'agent' }
+export const projectAgentGrants = ['tasks', 'settings', 'chat', 'invitations', 'membership', 'audit'] as const
+export type ProjectAgentGrant = typeof projectAgentGrants[number]
+export interface Person extends User { role: string; kind?: 'human' | 'agent'; agent_grants?: ProjectAgentGrant[] | null }
 export interface Workspace { id: string; name: string; role: 'owner' | 'admin' | 'member' | null }
 export interface Project {
   id: string
@@ -9,6 +11,7 @@ export interface Project {
   description: string
   archived: boolean
   lead_id: string | null
+  revision?: number
   role?: 'manager' | 'contributor'
 }
 export interface Task {
