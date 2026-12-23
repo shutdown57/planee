@@ -11,8 +11,9 @@ All articles, article data, and downloads require a valid Planee session. Sign-i
 | Sign in, choose a language before sign-in, recover from incorrect credentials, sign out | `web/app/pages/login.vue`, `web/app/components/SidebarAccountMenu.vue` | [Sign-in](/help/account#sign-in) | Help, Settings, Auth integration |
 | Accept workspace and project invitations, handle existing or wrong accounts, replace invalid links | `web/app/pages/invite.vue`, `api/internal/app/members.go` | [Join](/help/account#join) | Help, Workspace, Auth integration |
 | Request a reset, handle delayed mail, replace a used or expired link, choose a new password | `web/app/pages/reset.vue`, `web/app/pages/login.vue`, `api/internal/app/auth.go` | [Password reset](/help/account#reset) | Help, Auth integration |
-| Switch language and appearance, retain browser preferences | `web/app/pages/settings.vue`, `web/app/components/LanguageSwitcher.vue` | [Settings](/help/account#settings) | Settings, Localization |
+| Switch language, appearance, and calendar, and retain browser preferences | `web/app/pages/settings.vue`, `web/app/components/LanguageSwitcher.vue` | [Settings](/help/account#settings) | Settings, Localization |
 | Select a workspace or recover from empty workspace or project access | `web/app/pages/index.vue`, `web/app/layouts/default.vue`, `web/app/pages/w/[workspace]/index.vue` | [Workspace](/help/projects#workspace), [Join](/help/account#join), [Missing access](/help/permissions#missing) | Workspace, My Tasks, Platform Admin |
+| View personal daily task activity in the active workspace | `web/app/components/WorkspaceActivity.vue`, `api/queries/activity.sql` | [Workspace](/help/projects#workspace) | Workspace activity |
 | Create a project as workspace Owner or Admin and assign a practice task | `web/app/pages/w/[workspace]/index.vue`, `web/app/components/TaskSheet.vue` | [Prepare](/help/first-project#prepare), [Create](/help/first-project#create), [Assign](/help/first-project#assign), [Verify](/help/first-project#verify) | Workspace |
 | Join an existing project as a Contributor, find and update an assignment, verify activity | `web/app/components/AssignedTasksList.vue`, `web/app/components/TaskSheet.vue` | [Prepare](/help/first-task#prepare), [Find](/help/first-task#find), [Update](/help/first-task#update), [Verify](/help/first-task#verify) | Workspace |
 | Choose a project tab, apply or reset assignee, priority, and label filters, find archived tasks | `web/app/pages/w/[workspace]/projects/[project].vue` | [Views and filters](/help/projects#views), [Restore](/help/tasks#restore) | Workspace, Help, Project integration |
@@ -46,6 +47,7 @@ The OpenAPI download supplies exact methods, schemas, limits, and errors. Group 
 | [Sign-in](/help/account#sign-in) and [password reset](/help/account#reset) | `login` `logout` `me` `forgot` `reset` |
 | [Accept an invitation](/help/account#join) | `inviteInfo` `acceptInvite` |
 | [Workspaces and projects](/help/projects#workspace) and [project settings](/help/projects#archive) | `workspaces` `projects` `createProject` `project` `updateProject` `projectRevision` |
+| [Workspace activity](/help/projects#workspace) | `workspaceMyActivity` |
 | [My Tasks](/help/find-work#my-tasks), [search](/help/find-work#search), and [aging](/help/projects#aging) | `myTasks` `workspaceMyTasks` `search` `agingWork` |
 | [Tasks](/help/tasks#details), [Kanban](/help/tasks#board), and [comments](/help/tasks#discussion) | `tasks` `createTask` `task` `updateTask` `moveTask` `addComment` |
 | [Dependencies](/help/schedule#dependency) and [milestones](/help/schedule#milestone) | `addDependency` `removeDependency` `createMilestone` `updateMilestone` `removeMilestone` |

@@ -12,7 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~
 import { fromPersianDate, toPersianDate } from '~/lib/persianDate'
 import { type Dependency, type Milestone, type Task } from '~/lib/types'
 
-const { t, locale, localeProperties } = useI18n()
+const { t, locale } = useI18n()
+const { calendar, dateLocale, numberingSystem } = useCalendarPreference()
 const colorMode = useColorMode()
 const { dateLabel } = usePlaneeFormats()
 const props = defineProps<{ tasks:Task[]; dependencies:Dependency[]; milestones:Milestone[]; base:string; readonly?:boolean; revision?:number }>()
@@ -59,12 +60,13 @@ function draw() {
   if (!gantt) return
   const { x, y } = gantt.getScrollState()
   gantt.config.readonly = Boolean(props.readonly)
-  const language = localeProperties.value.language
-  const day = new Intl.DateTimeFormat(language, { weekday: 'short', day: 'numeric' })
-  const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' })
-  const week = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' })
-  const weekScale = { unit: gantt.config.rtl ? 'persian_week' : 'week', step: 1, format: week.format }
-  const monthScale = { unit: gantt.config.rtl ? 'persian_month' : 'month', step: 1, format: month.format }
+  const language = dateLocale.value
+  const dateOptions = { calendar: calendar.value, numberingSystem: numberingSystem.value }
+  const day = new Intl.DateTimeFormat(language, { ...dateOptions, weekday: 'short', day: 'numeric' })
+  const month = new Intl.DateTimeFormat(language, { ...dateOptions, month: 'long', year: 'numeric' })
+  const week = new Intl.DateTimeFormat(language, { ...dateOptions, month: 'short', day: 'numeric' })
+  const weekScale = { unit: calendar.value === 'persian' ? 'persian_week' : 'week', step: 1, format: week.format }
+  const monthScale = { unit: calendar.value === 'persian' ? 'persian_month' : 'month', step: 1, format: month.format }
   gantt.config.scales = unit.value === 'day' ? [{ unit: 'day', step: 1, format: day.format }]
     : unit.value === 'week' ? [monthScale, weekScale]
       : [monthScale]
@@ -97,12 +99,14 @@ function initChart() {
   // DHTMLX mirrors the coordinates itself. The host stays LTR so the
   // browser does not also reverse the layout columns and scroll offsets.
   gantt.config.rtl = locale.value === 'fa'
-  if (gantt.config.rtl) {
+  if (calendar.value === 'persian') {
     const dates = gantt.date as typeof gantt.date & Record<string, unknown>
     dates.persian_month_start = (date: Date) => calendarDate(fromPersianDate(toPersianDate(dateKey(date)).set({ day: 1 })))
     dates.add_persian_month = (date: Date, amount: number) => calendarDate(fromPersianDate(toPersianDate(dateKey(date)).add({ months: amount })))
     dates.persian_week_start = (date: Date) => dayOffset(date, -((date.getDay() + 1) % 7))
     dates.add_persian_week = (date: Date, amount: number) => dayOffset(date, 7 * amount)
+  }
+  if (gantt.config.rtl) {
     gantt.config.layout = {
       css: 'gantt_container',
       rows: [
@@ -198,7 +202,7 @@ onMounted(() => {
   })
   if (container.value) resizeObserver.observe(container.value)
 })
-watch(locale, initChart, { flush: 'post' })
+watch([locale, calendar], initChart, { flush: 'post' })
 watch(() => colorMode.value, value => {
   const gantt = chart
   if (!gantt) return

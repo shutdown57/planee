@@ -5,13 +5,14 @@ import { parsePersianDate, persianDateText } from '~/lib/persianDate'
 
 const model = defineModel<string>({ required: true })
 const props = defineProps<{ id: string; required?: boolean }>()
-const { t, locale } = useI18n()
+const { t } = useI18n()
+const { calendar, dateLocale } = useCalendarPreference()
 const draft = ref('')
 const invalid = ref(false)
 
-watch([model, locale], ([value, language]) => {
-  if (language !== 'fa') return
-  if (parsePersianDate(draft.value) !== value || !value) draft.value = value ? persianDateText(value) : ''
+watch([model, calendar, dateLocale], ([value, selectedCalendar, language]) => {
+  if (selectedCalendar !== 'persian') return
+  if (parsePersianDate(draft.value) !== value || !value) draft.value = value ? persianDateText(value, language) : ''
   invalid.value = false
 }, { immediate: true })
 
@@ -26,13 +27,13 @@ function update(event: Event) {
 </script>
 
 <template>
-  <Input v-if="locale !== 'fa'" :id="props.id" v-model="model" type="date" :required="required" />
+  <Input v-if="calendar !== 'persian'" :id="props.id" v-model="model" type="date" :required="required" />
   <div v-else>
     <Input
       :id="props.id"
       :model-value="draft"
       dir="ltr"
-      class="text-end"
+      class="text-start"
       :placeholder="$t('ui.persianDatePlaceholder')"
       :required="required"
       :aria-invalid="invalid || undefined"

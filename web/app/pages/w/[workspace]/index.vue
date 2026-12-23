@@ -64,6 +64,7 @@ async function create() {
         </Dialog>
       </div>
     </div>
+    <WorkspaceActivity v-if="user" :workspace-id="wid" :user-id="user.id" />
     <p v-if="loading" role="status" class="loading-panel">{{ $t('ui.loadingProjects') }}</p>
     <FeedbackAlert v-else-if="error">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
     <EmptyState v-else-if="!projects.length" :title="$t('ui.noProjectsYet')" :description="$t(canCreate ? 'ui.createAProjectToStartOrganizingWork' : 'ui.acceptAProjectInvitationToSeeItHere')"><template #icon><FolderKanban /></template></EmptyState>

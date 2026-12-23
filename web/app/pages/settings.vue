@@ -6,6 +6,12 @@ import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group'
 
 const colorMode = useColorMode()
 const { locale, locales, changing, failed, change } = useLanguagePreference()
+const { preference, setCalendar } = useCalendarPreference()
+const calendars = [
+  { value: 'auto', label: 'account.calendarAuto' },
+  { value: 'gregory', label: 'account.calendarGregorian' },
+  { value: 'persian', label: 'account.calendarJalali' },
+] as const
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
 const themes = [
   { value: 'light', label: 'account.themeLight' },
@@ -70,6 +76,19 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
           <Alert v-if="failed" class="mt-3" variant="destructive">
             <AlertDescription>{{ $t('ui.languageFailed') }}</AlertDescription>
           </Alert>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <h2 id="calendar-label" class="font-semibold">{{ $t('account.calendar') }}</h2>
+        </CardHeader>
+        <CardContent>
+          <RadioGroup :model-value="preference" aria-labelledby="calendar-label" @update:model-value="setCalendar">
+            <div v-for="item in calendars" :key="item.value" class="flex min-h-9 items-center gap-2.5">
+              <RadioGroupItem :id="`calendar-${item.value}`" :aria-labelledby="`calendar-${item.value}-label`" :value="item.value" />
+              <Label :id="`calendar-${item.value}-label`" :for="`calendar-${item.value}`">{{ $t(item.label) }}</Label>
+            </div>
+          </RadioGroup>
         </CardContent>
       </Card>
     </div>

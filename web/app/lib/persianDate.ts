@@ -2,13 +2,13 @@ import { CalendarDate, GregorianCalendar, PersianCalendar, parseDate, toCalendar
 
 const persian = new PersianCalendar()
 const gregorian = new GregorianCalendar()
-const digits = new Intl.NumberFormat('fa-IR', { useGrouping: false, minimumIntegerDigits: 2 })
 
 export function toPersianDate(iso: string) {
   return toCalendar(parseDate(iso), persian)
 }
 
-export function persianDateText(iso: string) {
+export function persianDateText(iso: string, language: string) {
+  const digits = new Intl.NumberFormat(language, { useGrouping: false, minimumIntegerDigits: 2 })
   const { year, month, day } = toPersianDate(iso)
   return [year, month, day].map(part => digits.format(part)).join('/')
 }

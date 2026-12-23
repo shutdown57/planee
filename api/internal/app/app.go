@@ -146,6 +146,7 @@ func (a *App) HTTP() *fiber.App {
 
 	w := secured.Group("/workspaces/:workspace")
 	w.Get("/my-tasks", a.workspaceMyTasks)
+	w.Get("/my-activity", a.workspaceActivity)
 	w.Get("/people", a.workspacePeople)
 	w.Put("/people/:person", a.updateWorkspaceMember)
 	w.Delete("/people/:person", a.removeWorkspaceMember)

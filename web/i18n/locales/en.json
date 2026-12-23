@@ -1,4 +1,19 @@
 {
+  "workspaceActivity": {
+    "title": "My activity",
+    "description": "Your task changes and comments in this workspace.",
+    "actions": "{count} action | {count} actions",
+    "day": "{date} · {count}",
+    "loading": "Loading activity…",
+    "loadFailed": "Could not load your activity.",
+    "retry": "Retry",
+    "legend": "Actions per day",
+    "zero": "0",
+    "one": "1",
+    "few": "2–3",
+    "several": "4–7",
+    "many": "8+"
+  },
   "ui": {
     "loadingNotifications": "Loading notifications…",
     "projectChats": "Project chats",
@@ -348,6 +363,8 @@
     "agent_member_remove": "Removed a human Contributor"
   },
   "errors": {
+    "activityDateRange": "Choose a date range of 1 to 366 days.",
+    "activityTimeZone": "Choose a valid time zone.",
     "projectName": "Enter a project name up to 120 bytes and a description up to 4,000 bytes",
     "searchLength": "Search text is too long",
     "taskLength": "Provide a title up to 200 bytes and a description up to 12,000 bytes",
@@ -430,6 +447,10 @@
     "invalid": "Check the value in this field."
   },
   "account": {
+    "calendar": "Calendar",
+    "calendarAuto": "Follow language",
+    "calendarGregorian": "Gregorian",
+    "calendarJalali": "Jalali (Solar Hijri)",
     "menu": "Account menu",
     "settings": "Settings",
     "browserPreferences": "These preferences are saved in this browser.",
