@@ -348,7 +348,7 @@
     "agent_member_remove": "Removed a human Contributor"
   },
   "errors": {
-    "projectName": "Enter a project name up to 120 characters and a description up to 4,000 bytes",
+    "projectName": "Enter a project name up to 120 bytes and a description up to 4,000 bytes",
     "searchLength": "Search text is too long",
     "taskLength": "Provide a title up to 200 bytes and a description up to 12,000 bytes",
     "statusPriority": "Choose a valid status and priority",
@@ -420,6 +420,8 @@
     "agentWorkspaceRole": "Agents have the Member workspace role.",
     "agentCreationPermission": "Choose whether the agent can create projects.",
     "projectConflict": "The project changed. Reload the saved values and try again.",
+    "projectChangedRetry": "The project changed. Review your settings and try saving again.",
+    "projectRevisionRequired": "The project revision could not be verified. Refresh the page and try again.",
     "agentGrants": "Choose grants that are available to the agent’s project role."
   },
   "validation": {

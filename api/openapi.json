@@ -1927,6 +1927,16 @@
         },
         "parameters": [
           {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "Current quoted project revision. A stale revision returns projectConflict.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          },
+          {
             "name": "workspace",
             "in": "path",
             "required": true,
@@ -3322,6 +3332,16 @@
         },
         "parameters": [
           {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "Current quoted project revision. A stale revision returns projectConflict.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          },
+          {
             "name": "workspace",
             "in": "path",
             "required": true,
@@ -3392,6 +3412,16 @@
           }
         },
         "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "Current quoted project revision. A stale revision returns projectConflict.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          },
           {
             "name": "workspace",
             "in": "path",
@@ -4104,6 +4134,16 @@
           "Agents and project lead"
         ],
         "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "Current quoted project revision. A stale revision returns projectConflict.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
+          },
           {
             "name": "workspace",
             "in": "path",

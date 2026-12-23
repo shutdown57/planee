@@ -66,7 +66,7 @@ test('preserves the invitation token and renders an API error after switching la
   await expect(page.getByRole('alert')).toHaveText('این دعوت‌نامه منقضی یا لغو شده یا قبلاً استفاده شده است.')
 })
 
-test('Persian scheduling round-trips through the real API and mirrors the project UI', async ({ page }) => {
+test('Persian project settings and scheduling round-trip through the real API', async ({ page }) => {
   const ownerLink = process.env.PLANEE_TEST_FA_OWNER_LINK
   test.skip(!ownerLink, 'Set PLANEE_TEST_FA_OWNER_LINK to a fresh development bootstrap invitation.')
   const runtimeErrors: string[] = []
@@ -83,6 +83,41 @@ test('Persian scheduling round-trips through the real API and mirrors the projec
   await page.getByRole('button', { name: 'ایجاد پروژه', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'برنامهٔ انتشار' })).toBeVisible()
 
+  const projectAPI = '/api/v1' + new URL(page.url()).pathname.replace(/^\/w\//, '/workspaces/')
+  const waitForProjectWrite = (method: string, path = projectAPI) => page.waitForResponse(response =>
+    response.request().method() === method && new URL(response.url()).pathname === path,
+  )
+  await page.getByRole('tab', { name: 'اعضا', exact: true }).click()
+  const projectName = page.getByLabel('نام پروژه', { exact: true })
+  const description = page.getByLabel('توضیحات', { exact: true })
+  const saveSettings = page.getByRole('button', { name: 'ذخیرهٔ تنظیمات', exact: true })
+  const newName = 'برنامهٔ انتشار محصول'
+  const newDescription = 'آماده‌سازی نسخه\nانتشار نهایی'
+  await projectName.fill('م'.repeat(61))
+  await description.fill(newDescription)
+  await saveSettings.click()
+  await expect(page.getByText('نام پروژه را حداکثر با ۱۲۰ بایت و توضیحات را حداکثر با ۴٬۰۰۰ بایت وارد کنید.')).toBeVisible()
+  await expect(description).toHaveValue(newDescription)
+  await projectName.fill(newName)
+  const rename = waitForProjectWrite('PATCH')
+  await saveSettings.click()
+  const renamed = await rename
+  expect(renamed.status()).toBe(200)
+  const updated = await renamed.json()
+  expect(renamed.request().headers()['if-match']).toBe(`"${updated.revision - 1}"`)
+  await expect(page.getByRole('heading', { name: newName, exact: true })).toBeVisible()
+  await page.reload()
+  await expect(projectName).toHaveValue(newName)
+  await expect(description).toHaveValue(newDescription)
+
+  const archive = waitForProjectWrite('PATCH')
+  await page.getByRole('button', { name: 'بایگانی پروژه', exact: true }).click()
+  expect(await (await archive).json()).toMatchObject({ name: newName, description: newDescription, archived: true })
+  const restore = waitForProjectWrite('PATCH')
+  await page.getByRole('button', { name: 'بازیابی پروژه', exact: true }).click()
+  expect(await (await restore).json()).toMatchObject({ name: newName, description: newDescription, archived: false })
+
+  await page.getByRole('tab', { name: 'کانبان', exact: true }).click()
   await page.getByRole('button', { name: 'کار جدید', exact: true }).click()
   await expect(page.getByRole('button', { name: 'بستن', exact: true })).toBeVisible()
   await page.getByLabel('عنوان', { exact: true }).fill('بازبینی نسخه')
@@ -110,6 +145,37 @@ test('Persian scheduling round-trips through the real API and mirrors the projec
   await expect(page.getByRole('tab', { name: 'Gantt' })).toBeVisible()
   await expect(page.locator('.gantt_grid_head_cell')).toHaveText('Task')
   await expect(page).toHaveURL(url)
+
+  await page.getByRole('tab', { name: 'People', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Project lead', exact: true }).click()
+  const leadUpdate = waitForProjectWrite('PUT', projectAPI + '/lead')
+  await page.getByRole('option', { name: 'مدیر آزمایشی', exact: true }).click()
+  const leadResponse = await leadUpdate
+  expect(leadResponse.status()).toBe(200)
+  expect(leadResponse.request().headers()['if-match']).toMatch(/^"[1-9]\d*"$/)
+  await expect(page.getByText('Project lead · مدیر آزمایشی')).toBeVisible()
+
+  const milestone = await page.request.post(projectAPI + '/milestones', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { title: 'Release checkpoint', date: '2026-12-27' },
+  })
+  expect(milestone.status()).toBe(201)
+  const milestoneAPI = projectAPI + '/milestones/' + (await milestone.json()).id
+  await page.goto(url)
+  await page.getByRole('button', { name: 'Release checkpoint', exact: true }).click()
+  await page.getByRole('dialog').getByLabel('Title', { exact: true }).fill('Updated checkpoint')
+  const milestoneEdit = waitForProjectWrite('PUT', milestoneAPI)
+  await page.getByRole('button', { name: 'Save milestone', exact: true }).click()
+  const edited = await milestoneEdit
+  expect(edited.status()).toBe(200)
+  expect(edited.request().headers()['if-match']).toMatch(/^"[1-9]\d*"$/)
+  await page.getByRole('button', { name: 'Updated checkpoint', exact: true }).click()
+  const milestoneDelete = waitForProjectWrite('DELETE', milestoneAPI)
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click()
+  const deleted = await milestoneDelete
+  expect(deleted.status()).toBe(204)
+  expect(deleted.request().headers()['if-match']).toMatch(/^"[1-9]\d*"$/)
+  await expect(page.getByRole('button', { name: 'Updated checkpoint', exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Language', exact: true }).click()
   await page.getByRole('menuitemradio', { name: 'فارسی' }).click()

@@ -230,8 +230,7 @@ async function write(path: string, method: string, body?: unknown) {
   error.value = ''
   try {
     const revision = path.startsWith('/milestones/') ? milestoneRevision.value : undefined
-    const headers = revision === undefined ? undefined : { 'If-Match': JSON.stringify(revision) }
-    await api(props.base + path, { method, body, headers })
+    await api(props.base + path, { method, body, headers: projectRevisionHeader(revision) })
     dialog.value = undefined
     emit('changed')
   } catch (e) { error.value = errorKey(e) }

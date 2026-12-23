@@ -34,7 +34,7 @@ type projectForm struct {
 func (f *projectForm) validate() error {
 	f.Name = strings.TrimSpace(f.Name)
 	if f.Name == "" || len(f.Name) > 120 || len(f.Description) > 4000 {
-		return problem(422, "projectName", "Enter a project name up to 120 characters and a description up to 4,000 bytes")
+		return problem(422, "projectName", "Enter a project name up to 120 bytes and a description up to 4,000 bytes")
 	}
 	return nil
 }

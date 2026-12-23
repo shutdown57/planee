@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,44 @@ func TestProjectAccessAndConcurrentScheduling(t *testing.T) {
 	invoke(t, server, colleague, "GET", path, nil, 200, nil)
 	invoke(t, server, colleague, "POST", path+"/invites", map[string]any{"email": ownerAddress}, 403, nil)
 
+	t.Run("project settings revision and audit", func(t *testing.T) {
+		var before, saved db.Project
+		invoke(t, server, owner, "GET", path, nil, 200, &before)
+		revision := strconv.FormatInt(before.Revision, 10)
+		current := http.Header{"If-Match": {strconv.Quote(revision)}}
+		form := projectForm{Name: "برنامهٔ انتشار", Description: "مرحلهٔ اول\nمرحلهٔ دوم"}
+		assertError := func(session string, header http.Header, status int, code string) {
+			t.Helper()
+			var failure struct{ Code string }
+			invoke(t, server, session, "PATCH", path, projectForm{Name: "Rejected change"}, status, &failure, header)
+			if failure.Code != code {
+				t.Fatalf("problem code = %q, want %q", failure.Code, code)
+			}
+		}
+		assertError(owner, http.Header{"If-Match": {revision}}, 422, "projectRevisionRequired")
+		assertError(colleague, current, 403, "forbidden")
+		invoke(t, server, owner, "PATCH", path, form, 200, &saved, current)
+		assertError(owner, current, 409, "projectConflict")
+		var persisted db.Project
+		invoke(t, server, owner, "GET", path, nil, 200, &persisted)
+		for _, result := range []db.Project{saved, persisted} {
+			if result.Name != form.Name || result.Description != form.Description || result.Revision != before.Revision+1 || result.Archived {
+				t.Fatalf("unexpected project after settings update: %+v", result)
+			}
+		}
+		var audit []struct{ Action, Subject string }
+		invoke(t, server, owner, "GET", path+"/audit", nil, 200, &audit)
+		updates := 0
+		for _, entry := range audit {
+			if entry.Action == "project.updated" && entry.Subject == project.ID {
+				updates++
+			}
+		}
+		if updates != 1 {
+			t.Fatalf("project update audit count = %d, want 1", updates)
+		}
+	})
+
 	type task struct {
 		ID      string
 		Version int32
@@ -180,7 +219,7 @@ func hasKind(items []struct{ Kind string }, value string) bool {
 	}
 	return false
 }
-func request(server *fiber.App, cookie, method, path string, body any) (*http.Response, error) {
+func request(server *fiber.App, cookie, method, path string, body any, headers ...http.Header) (*http.Response, error) {
 	payload := []byte{}
 	if body != nil {
 		var err error
@@ -193,11 +232,18 @@ func request(server *fiber.App, cookie, method, path string, body any) (*http.Re
 	req.Header.Set("Origin", "http://planee.test")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Cookie", cookie)
+	for _, header := range headers {
+		for key, values := range header {
+			for _, value := range values {
+				req.Header.Add(key, value)
+			}
+		}
+	}
 	return server.Test(req)
 }
-func invoke(t *testing.T, server *fiber.App, cookie, method, path string, body any, status int, dest any) *http.Response {
+func invoke(t *testing.T, server *fiber.App, cookie, method, path string, body any, status int, dest any, headers ...http.Header) *http.Response {
 	t.Helper()
-	result, err := request(server, cookie, method, path, body)
+	result, err := request(server, cookie, method, path, body, headers...)
 	if err != nil {
 		t.Fatal(err)
 	}

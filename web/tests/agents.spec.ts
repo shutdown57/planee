@@ -65,7 +65,9 @@ test('workspace owner delegates project work and sees agent updates', async ({ p
   await page.reload()
   await expect(page.getByText('Verify the agent tutorial', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f]{32}$/)
   await page.getByRole('tab', { name: 'People' }).click()
+  await expect(page).toHaveURL(/\?view=people$/)
 
   const claimed = await request.post(projectAPI + '/claim', { headers: agentHeaders })
   expect(claimed.status()).toBe(200)

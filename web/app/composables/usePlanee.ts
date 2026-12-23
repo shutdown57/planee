@@ -4,6 +4,10 @@ export class RequestError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message) }
 }
 
+export function projectRevisionHeader(revision?: number) {
+  return revision === undefined ? undefined : { 'If-Match': `"${revision}"` }
+}
+
 export async function api<T = void>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<T> {
   const { body, headers, ...request } = options
   const response = await fetch('/api/v1' + path, {
