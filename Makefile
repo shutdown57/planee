@@ -1,4 +1,4 @@
-.PHONY: dev stop logs generate check verify
+.PHONY: dev stop logs generate check verify bundle
 dev:
 	docker compose up --build -d
 stop:
@@ -12,3 +12,5 @@ check:
 	cd web && npm run typecheck && npm run test:help && npm run build && npm run test:help -- --build
 verify:
 	bash scripts/verify.sh
+bundle:
+	bash scripts/offline-bundle.sh

@@ -63,10 +63,12 @@ func run() error {
 		}
 		defer server.Close()
 		link, err := server.Bootstrap(ctx, *name, *email)
-		if cfg.Development && link != "" {
+		if link != "" {
 			fmt.Println(link)
 		}
 		return err
+	case "password-reset":
+		return passwordReset(ctx, cfg, os.Args[2:])
 	case "platform-admin":
 		return platformAdmin(ctx, cfg, os.Args[2:])
 	case "serve":
@@ -87,8 +89,31 @@ func run() error {
 			return http.ShutdownWithContext(shutdown)
 		}
 	default:
-		return errors.New("available commands: serve, migrate, bootstrap, platform-admin")
+		return errors.New("available commands: serve, migrate, bootstrap, password-reset, platform-admin")
 	}
+}
+
+func passwordReset(ctx context.Context, cfg app.Config, args []string) error {
+	flags := flag.NewFlagSet("password-reset", flag.ContinueOnError)
+	email := flags.String("email", "", "Account email address")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *email == "" || flags.NArg() != 0 {
+		return errors.New("usage: planee password-reset --email address")
+	}
+	server, err := app.Open(ctx, cfg, false)
+	if err != nil {
+		return err
+	}
+	defer server.Close()
+	link, err := server.PasswordResetLink(ctx, *email)
+	if err != nil {
+		return err
+	}
+	fmt.Println(link)
+	fmt.Fprintln(os.Stderr, "The link works once, for 30 minutes. Send it only to the account's owner.")
+	return nil
 }
 
 func platformAdmin(ctx context.Context, cfg app.Config, args []string) error {

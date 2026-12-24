@@ -73,7 +73,7 @@ export interface Message {
   created_at: string
 }
 export interface Invitation { id: string; email: string; role: string; expires_at: string }
-export interface InvitationResult { id: string; email_sent: boolean; development_link?: string }
+export interface InvitationResult { id: string; email_sent: boolean; invitation_link?: string }
 
 export const stages = [
   { id: 'todo', color: 'slate' },

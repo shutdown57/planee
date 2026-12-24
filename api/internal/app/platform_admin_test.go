@@ -99,7 +99,7 @@ func TestPlatformAdminWorkspaceBoundary(t *testing.T) {
 	invoke(t, server, admin, "POST", first+"/invites", map[string]string{"email": adminEmail}, 422, nil)
 
 	type invitation struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	var invite invitation
 	successorEmail := newID() + "@example.test"

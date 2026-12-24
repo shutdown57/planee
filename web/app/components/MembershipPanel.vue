@@ -63,6 +63,7 @@ const inviteRole = ref('contributor')
 const error = ref('')
 const message = ref('')
 const inviteLink = ref('')
+const copied = ref(false)
 const recoveryProject = ref('')
 const confirm = ref<{ title: string; description: string; run: () => Promise<void> }>()
 const confirmationOpen = ref(false)
@@ -114,9 +115,14 @@ function grantAgent() {
   }))
 }
 function report(result: InvitationResult) {
-  inviteLink.value = result.development_link || ''
-  message.value = result.email_sent ? 'ui.invitationSent' : result.development_link
-    ? 'ui.invitationDevelopment' : 'ui.invitationDeliveryFailed'
+  inviteLink.value = result.invitation_link || ''
+  copied.value = false
+  message.value = result.email_sent ? 'ui.invitationSent' : result.invitation_link
+    ? 'ui.invitationCreated' : 'ui.invitationDeliveryFailed'
+}
+async function copyInvite() {
+  try { await navigator.clipboard.writeText(inviteLink.value); copied.value = true }
+  catch { copied.value = false }
 }
 async function invite() {
   await run(async () => {
@@ -193,7 +199,14 @@ function canRemove(person: Person) {
       </Dialog>
     </header>
     <FeedbackAlert v-if="error && !open">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
-    <p v-if="message" class="text-sm text-muted-foreground" role="status">{{ $t(message) }} <a v-if="inviteLink" :href="inviteLink" class="underline">{{ $t('ui.openDevelopmentInvitation') }}</a></p>
+    <p v-if="message" class="text-sm text-muted-foreground" role="status">{{ $t(message) }}</p>
+    <Card v-if="inviteLink" class="gap-2 p-4">
+      <Field class="gap-2">
+        <FieldLabel for="invitation-link">{{ $t('ui.invitationLink') }}</FieldLabel>
+        <Input id="invitation-link" :model-value="inviteLink" dir="ltr" autocomplete="off" spellcheck="false" readonly />
+      </Field>
+      <Button size="sm" variant="outline" class="self-start" @click="copyInvite">{{ $t(copied ? 'agents.copied' : 'ui.copyLink') }}</Button>
+    </Card>
     <div v-if="loading" class="text-sm text-muted-foreground" role="status">{{ $t('ui.loadingPeople') }}</div>
     <Card as="ul" v-else class="divide-y block gap-0 py-0 shadow-none">
       <li v-for="person in people" :key="person.id" class="flex flex-wrap items-center gap-3 px-4 py-3">

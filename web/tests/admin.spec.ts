@@ -22,9 +22,9 @@ async function invite(page: Page, address: string, button = 'Invite people') {
   await page.getByRole('button', { name: button, exact: true }).click()
   await page.getByLabel('Email', { exact: true }).fill(address)
   await page.getByRole('button', { name: 'Send invitation' }).click()
-  const invitation = page.getByRole('link', { name: 'Open development invitation' })
+  const invitation = page.getByLabel('Invitation link')
   await expect(invitation).toBeVisible()
-  return (await invitation.getAttribute('href'))!
+  return invitation.inputValue()
 }
 
 test('workspace settings work for every role', async ({ page: owner, browser, baseURL }) => {
@@ -55,7 +55,7 @@ test('workspace settings work for every role', async ({ page: owner, browser, ba
     await invite(owner, 'pending-' + suffix)
     const pending = row(owner, 'pending-' + suffix)
     await pending.getByRole('button', { name: 'Resend' }).click()
-    await expect(owner.getByRole('link', { name: 'Open development invitation' })).toBeVisible()
+    await expect(owner.getByLabel('Invitation link')).toBeVisible()
     await pending.getByRole('button', { name: 'Revoke' }).click()
     await owner.getByRole('button', { name: 'Confirm' }).click()
     await expect(pending).toHaveCount(0)

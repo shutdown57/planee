@@ -34,7 +34,7 @@ func TestMyTasksWorkspaceScopes(t *testing.T) {
 	local, email, user, account := setup("My workspace")
 	other, _, owner, otherAccount := setup("Hallmark visual baseline")
 	var invite struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	invoke(t, server, owner, "POST", other+"/invites", map[string]string{"email": email}, 201, &invite)
 	user, _ = verifyInvitation(t, server, invite.Link, "", user)

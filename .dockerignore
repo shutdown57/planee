@@ -3,6 +3,7 @@
 .codex
 .aws
 .env
+dist
 .env.*
 web/node_modules
 web/.nuxt

@@ -19,9 +19,9 @@ async function invite(page: Page, address: string) {
   await page.getByRole('button', { name: 'Invite people' }).click()
   await page.getByLabel('Email', { exact: true }).fill(address)
   await page.getByRole('button', { name: 'Send invitation' }).click()
-  const invitation = page.getByRole('link', { name: 'Open development invitation' })
+  const invitation = page.getByLabel('Invitation link')
   await expect(invitation).toBeVisible()
-  return (await invitation.getAttribute('href'))!
+  return invitation.inputValue()
 }
 
 test('project invitations, shared scheduling, SSE and WebSocket chat', async ({ page: owner, browser }) => {

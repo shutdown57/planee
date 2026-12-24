@@ -207,7 +207,8 @@
     "contributor": "Contributor",
     "manager": "Manager",
     "sendInvitation": "Send invitation",
-    "openDevelopmentInvitation": "Open development invitation",
+    "invitationLink": "Invitation link",
+    "copyLink": "Copy link",
     "loadingPeople": "Loading people…",
     "admin": "Admin",
     "member": "Member",
@@ -261,7 +262,7 @@
     "transferFromSelf": "{name} will become the workspace owner. You will become an admin.",
     "transferFromOther": "{name} will become the workspace owner. The current owner will become an admin.",
     "invitationSent": "Invitation email sent.",
-    "invitationDevelopment": "Invitation created. Use the development link below.",
+    "invitationCreated": "Invitation created. No email was sent, so share this link with the person you invited.",
     "invitationDeliveryFailed": "Invitation created. Email delivery failed. Use Resend to try again.",
     "draftKept": "Draft kept. Review it before saving over the latest version.",
     "pageNotFound": "Page not found",
@@ -295,7 +296,7 @@
     "unknown": "Unknown role"
   },
   "notice": {
-    "invitation": "You have a Planee invitation. Open the link in your email.",
+    "invitation": "You have a Planee invitation. Open the invitation link you received.",
     "invitationAccepted": "{name} accepted your invitation",
     "assignment": "You were assigned to {name}",
     "taskUpdated": "Updated {name}",
@@ -382,6 +383,7 @@
     "dependencyCycle": "This dependency would create a cycle",
     "milestoneDetails": "Enter a milestone title and calendar date",
     "serviceUnavailable": "Planee is temporarily unavailable. Try again shortly.",
+    "emailNotConfigured": "This Planee server does not send email. Ask your administrator for a reset link.",
     "requestTooLarge": "This request is too large. Shorten it and try again.",
     "databaseUnavailable": "Database unavailable",
     "rateLimited": "Too many attempts. Try again shortly.",
@@ -526,7 +528,7 @@
       "signIn": "Use the email address on your invitation. If you forgot your password, request a reset link below.",
       "resetEmail": "If the email does not arrive, check your spam folder and verify the address. Contact your Planee administrator if you still need access.",
       "wrongAccount": "Sign out here, then accept the invitation with the email shown above.",
-      "invitationLink": "Open the complete link from the invitation email. If you already joined, sign in. If the link expired or was revoked, ask your inviter for a new one.",
+      "invitationLink": "Open the complete invitation link you received. If you already joined, sign in. If the link expired or was revoked, ask your inviter for a new one.",
       "newResetLink": "Request a new reset link"
     },
     "group": {

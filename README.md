@@ -91,6 +91,10 @@ To test workspace settings for every role, set `PLANEE_TEST_ADMIN_OWNER_LINK` an
 
 To verify My Tasks across workspaces, set `PLANEE_TEST_TASKS_HALLMARK_LINK` and `PLANEE_TEST_TASKS_WORKSPACE_LINK` to fresh owner invitations for the same email address in workspaces named **Hallmark visual baseline** and **My workspace**.
 
+## Offline deployment on an IP address
+
+`make bundle` builds one `dist/planee-VERSION.tar` with everything a server needs to install or update Planee without internet access or a domain name. See [the offline deployment guide](docs/offline.md).
+
 ## Pilot deployment
 
 Set `PLANEE_DEV=0`, configure the public HTTPS origin and SMTP with STARTTLS, and set a managed database password. The local Compose profile binds to loopback. For a public server, point the domain's DNS records at it, open ports 80 and 443, and start the production profile:
@@ -103,6 +107,6 @@ Caddy gets and renews the certificate for `PUBLIC_ORIGIN` and keeps it in the `c
 
 Sign-in, reset and invitation limits count each visitor by the address Caddy sees: 20 failed attempts a minute per IPv4 address or IPv6 /64 network. After 20 failed passwords in 15 minutes, an account's password checks pause until the window ends or its password is reset. Keep the API port unpublished. If you put a CDN or another proxy in front of Caddy, add its address ranges to Caddy's [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies), or its visitors will share one limit. The counts are kept in API memory, so a restart clears them and each API instance counts separately.
 
-The API exposes internal `/healthz`, `/readyz`, and `/metrics` endpoints. The reverse proxy forwards the health endpoints. Keep metrics on the internal network. Monitor SSE and chat connections, rejected connections, blocked sign-in attempts (`planee_auth_blocked_total`), and the age and depth of the outbox. Back up PostgreSQL and verify a restore in an isolated database before inviting pilot users. Set up SMTP and test real delivery before the pilot.
+The API exposes internal `/healthz`, `/readyz`, and `/metrics` endpoints. The reverse proxy forwards the health endpoints. Keep metrics on the internal network. Monitor SSE and chat connections, rejected connections, blocked sign-in attempts (`planee_auth_blocked_total`), and the age and depth of the outbox. Back up PostgreSQL and verify a restore in an isolated database before inviting pilot users. Set up SMTP and test real delivery before the pilot. Without SMTP, the person who sends an invitation gets its link to share, and `planee password-reset --email` prints reset links.
 
 When upgrading to migration 00004, stop the old API before migrating and start the updated API afterward. The migration takes a snapshot for work-item history, and the updated API records subsequent transitions.

@@ -226,3 +226,55 @@ func TestAccountLimits(t *testing.T) {
 		t.Fatalf("reset emails = %d, want 3", resets)
 	}
 }
+
+func TestWithoutMailServer(t *testing.T) {
+	service, server, post := throttleServer(t)
+	service.config.Development = false
+	if status, code := post("198.51.100.77", "forgot-password", map[string]string{"email": "anyone@example.test"}); status != 503 || code != "emailNotConfigured" {
+		t.Fatalf("forgotten password without a mail server got %d %s", status, code)
+	}
+	email := newID() + "@example.test"
+	link, err := service.Bootstrap(t.Context(), "No mail server", email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, _ := verifyInvitation(t, server, link, "Workspace owner", "")
+	var workspaces []struct{ ID string }
+	invoke(t, server, owner, "GET", "/workspaces", nil, 200, &workspaces)
+	var invitation struct {
+		Link string `json:"invitation_link"`
+		Sent bool   `json:"email_sent"`
+	}
+	invite := map[string]any{"email": newID() + "@example.test"}
+	invoke(t, server, owner, "POST", "/workspaces/"+workspaces[0].ID+"/invites", invite, 201, &invitation)
+	if tokenFrom(invitation.Link) == "" || invitation.Sent {
+		t.Fatalf("invitation without a mail server = %+v", invitation)
+	}
+
+	// With a mail server, links only travel by email.
+	service.config.SMTPAddress = "127.0.0.1:1"
+	service.config.MailFrom = "planee@example.test"
+	if link, err := service.Bootstrap(t.Context(), "Mail server", email); err == nil || link != "" {
+		t.Fatal("a failed invitation email must report an error without the link")
+	}
+	invite["email"], invitation.Link = newID()+"@example.test", ""
+	invoke(t, server, owner, "POST", "/workspaces/"+workspaces[0].ID+"/invites", invite, 201, &invitation)
+	if invitation.Link != "" {
+		t.Fatal("the invitation link must not be returned when a mail server is configured")
+	}
+
+	link, err = service.PasswordResetLink(t.Context(), email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := map[string]string{"token": tokenFrom(link), "password": "a replacement passphrase for the owner"}
+	if status, code := post("198.51.100.77", "reset-password", form); status >= 300 {
+		t.Fatalf("reset link got %d %s", status, code)
+	}
+	if status, _ := post("198.51.100.77", "reset-password", form); status != 410 {
+		t.Fatalf("used reset link got %d, want 410", status)
+	}
+	if _, err := service.PasswordResetLink(t.Context(), "missing@example.test"); err == nil {
+		t.Fatal("an unknown account must not get a reset link")
+	}
+}

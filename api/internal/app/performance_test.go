@@ -109,7 +109,7 @@ func TestMoveTaskKeepsColumnOrder(t *testing.T) {
 func TestNotificationAccessIsCheckedForEveryBatch(t *testing.T) {
 	server, owner, workspace := openTestWorkspace(t, "Notice access")
 	var invitation struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	email := newID() + "@example.test"
 	invoke(t, server, owner, "POST", workspace+"/invites", map[string]string{"email": email}, 201, &invitation)

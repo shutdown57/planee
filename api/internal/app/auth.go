@@ -211,6 +211,9 @@ func (a *App) logout(c fiber.Ctx) error {
 }
 
 func (a *App) forgot(c fiber.Ctx) error {
+	if a.config.SMTPAddress == "" && !a.config.Development {
+		return problem(503, "emailNotConfigured", "Password reset email is not set up. Ask your Planee administrator for a reset link.")
+	}
 	var form struct{ Email string }
 	if err := input(c, &form); err != nil {
 		return err
@@ -238,6 +241,26 @@ func (a *App) forgot(c fiber.Ctx) error {
 		slog.Warn("reset email could not be sent", "error", err)
 	}
 	return c.SendStatus(204)
+}
+
+// PasswordResetLink is called by the operator CLI, for people who cannot receive a reset email.
+func (a *App) PasswordResetLink(ctx context.Context, email string) (string, error) {
+	email, err := normalizeEmail(email)
+	if err != nil {
+		return "", err
+	}
+	user, err := a.q.UserByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errors.New("no account found for that email")
+	}
+	if err != nil {
+		return "", err
+	}
+	value := secret()
+	if err := a.q.CreatePasswordReset(ctx, db.CreatePasswordResetParams{TokenHash: digest(value), UserID: user.ID}); err != nil {
+		return "", err
+	}
+	return a.config.Origin + "/reset#" + value, nil
 }
 
 func (a *App) reset(c fiber.Ctx) error {
@@ -281,8 +304,11 @@ func (a *App) reset(c fiber.Ctx) error {
 }
 
 func (a *App) sendMail(to, subject, persianSubject, path string) error {
-	if a.config.SMTPAddress == "" && a.config.Development {
-		slog.Info("development email", "to", to, "subject", subject, "url", a.config.Origin+path)
+	if a.config.SMTPAddress == "" {
+		// Links are credentials, so production never logs them. Callers show them instead.
+		if a.config.Development {
+			slog.Info("development email", "to", to, "subject", subject, "url", a.config.Origin+path)
+		}
 		return nil
 	}
 	from, err := normalizeEmail(a.config.MailFrom)
@@ -366,5 +392,9 @@ func (a *App) Bootstrap(ctx context.Context, name, email string) (string, error)
 		return "", err
 	}
 	path := "/invite#" + token
-	return a.config.Origin + path, a.sendMail(email, "Set up your Planee workspace", "راه‌اندازی فضای کاری Planee", path)
+	err = a.sendMail(email, "Set up your Planee workspace", "راه‌اندازی فضای کاری Planee", path)
+	if !a.config.showLinks() {
+		return "", err
+	}
+	return a.config.Origin + path, err
 }

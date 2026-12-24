@@ -34,7 +34,7 @@ func TestAgingWorkLifecycle(t *testing.T) {
 	path := workspace + "/projects/" + project.ID
 
 	var invite struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	invoke(t, server, owner, "POST", workspace+"/invites", map[string]string{"email": newID() + "@example.test"}, 201, &invite)
 	outsider, _ := verifyInvitation(t, server, invite.Link, "Outside the project", "")

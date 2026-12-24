@@ -8916,6 +8916,7 @@
                         "pending",
                         "sent",
                         "unknown",
+                        "not_configured",
                         "development"
                       ]
                     }
@@ -9086,6 +9087,7 @@
                         "pending",
                         "sent",
                         "unknown",
+                        "not_configured",
                         "development"
                       ]
                     }
@@ -10259,7 +10261,7 @@
           "email_sent": {
             "type": "boolean"
           },
-          "development_link": {
+          "invitation_link": {
             "type": "string",
             "format": "uri"
           }

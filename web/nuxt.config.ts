@@ -33,12 +33,23 @@ function enforceChunkBudgets(): Plugin {
   }
 }
 
+// The Gantt stylesheet loads its font from Google. Planee must work without internet access.
+function removeRemoteFonts(): Plugin {
+  return {
+    name: 'planee-remove-remote-fonts',
+    enforce: 'pre',
+    transform(code, id) {
+      if (id.includes('/dhtmlxgantt.css')) return { code: code.replace(/@font-face\s*\{[^}]*fonts\.gstatic\.com[^}]*\}/g, ''), map: null }
+    },
+  }
+}
+
 export default defineNuxtConfig({
   ssr: false,
   components: [{ path: '~/components', ignore: ['ui/**'] }],
   css: ['~/assets/css/main.css'],
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [removeRemoteFonts(), tailwindcss()],
     build: {
       // Profile slow Nuxt resolver callbacks separately from build correctness checks.
       rolldownOptions: { checks: { bundlerTimings: false } },

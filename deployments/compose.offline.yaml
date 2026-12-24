@@ -1,0 +1,56 @@
+# Used by deployments/planee.sh on the server, on top of compose.yaml. All images come from the bundle.
+x-service: &service
+  pull_policy: never
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "5"
+
+x-api: &api
+  <<: *service
+  image: planee-api:${PLANEE_VERSION:?}
+  build: !reset null
+  environment:
+    DATABASE_URL: postgres://planee:${POSTGRES_PASSWORD:?}@postgres:5432/planee
+    PUBLIC_ORIGIN: https://${PLANEE_IP:?}
+    PLANEE_DEV: "0"
+
+services:
+  postgres:
+    <<: *service
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+
+  valkey:
+    <<: *service
+
+  migrate:
+    <<: *api
+    restart: "no"
+
+  api:
+    <<: *api
+
+  web:
+    <<: *service
+    image: planee-web:${PLANEE_VERSION:?}
+    build: !reset null
+    environment:
+      SITE_ADDRESS: https://${PLANEE_IP:?}
+      # Browsers send no server name for an IP address, so Caddy needs a default to find the certificate.
+      CADDY_GLOBAL_OPTIONS: |
+        default_sni ${PLANEE_IP:?}
+        local_certs
+    # IPv4 only: Docker would relay IPv6 visitors from one address and they would share a sign-in limit.
+    ports: !override
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:443:443/udp"
+    volumes:
+      - caddy-data:/data
+
+volumes:
+  # Holds the certificate authority that people's devices trust.
+  caddy-data:

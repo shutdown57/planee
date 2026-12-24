@@ -29,6 +29,9 @@ type Config struct {
 	Development                                   bool
 }
 
+// showLinks reports whether invitation links go to the person who created them, because no mail server delivers them.
+func (c Config) showLinks() bool { return c.Development || c.SMTPAddress == "" }
+
 func ConfigFromEnv() (Config, error) {
 	c := Config{
 		DatabaseURL: os.Getenv("DATABASE_URL"), ValkeyAddress: os.Getenv("VALKEY_ADDRESS"),
@@ -49,8 +52,8 @@ func ConfigFromEnv() (Config, error) {
 		(origin.Scheme != "https" && !(c.Development && origin.Scheme == "http")) {
 		return c, errors.New("set DATABASE_URL and PUBLIC_ORIGIN to a full origin; HTTPS is required outside development")
 	}
-	if !c.Development && (c.SMTPAddress == "" || c.MailFrom == "") {
-		return c, errors.New("SMTP_ADDRESS and MAIL_FROM are required outside development")
+	if c.SMTPAddress != "" && c.MailFrom == "" {
+		return c, errors.New("MAIL_FROM is required with SMTP_ADDRESS")
 	}
 	return c, nil
 }

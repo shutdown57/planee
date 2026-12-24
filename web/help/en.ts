@@ -167,7 +167,7 @@ export default {
         "blocks": [
           {
             "steps": [
-              "Open the workspace invitation sent to your email. Create your account if this is your first invitation, or confirm with your existing account.",
+              "Open the workspace invitation link you received. Create your account if this is your first invitation, or confirm with your existing account.",
               "If you received a separate project invitation, open it after accepting the workspace invitation.",
               "Open the workspace switcher, choose the workspace, and look for the project under Projects."
             ]
@@ -202,7 +202,7 @@ export default {
             ]
           },
           {
-            "text": "Check spam and the email address if the message is missing. The confirmation is the same for all addresses. Request a fresh link if the old one expired or was already used. If mail still does not arrive, contact the administrator of your Planee instance."
+            "text": "Check spam and the email address if the message is missing. The confirmation is the same for all addresses. Request a fresh link if the old one expired or was already used. If mail still does not arrive, or Planee says that it does not send email, ask the administrator of your Planee instance for a reset link."
           }
         ]
       },
@@ -579,7 +579,7 @@ export default {
             ]
           },
           {
-            "text": "Updates include invitations, assignments, mentions, and messages. If an invitation requires acceptance, open the link from the invitation email."
+            "text": "Updates include invitations, assignments, mentions, and messages. If an invitation requires acceptance, open the invitation link you received."
           }
         ]
       },
@@ -615,7 +615,7 @@ export default {
             ]
           },
           {
-            "text": "In Pending invitations, select Resend when delivery fails or the invitation expires. Revoke invalidates the outstanding link. A development link is available only on instances configured to show it."
+            "text": "In Pending invitations, select Resend when delivery fails or the invitation expires. Revoke invalidates the outstanding link. If your Planee server does not send email, Planee shows the invitation link after you invite or resend. Copy it and send it to that person yourself."
           }
         ]
       },

@@ -31,7 +31,7 @@ test('signed-out users cannot access Help or its private files', async ({ page, 
 
 test('signed-out users can recover from missing links and email in both languages', async ({ page }) => {
   await page.goto('/invite')
-  await expect(page.getByText('Open the complete link from the invitation email.', { exact: false })).toBeVisible()
+  await expect(page.getByText('Open the complete invitation link you received.', { exact: false })).toBeVisible()
   await page.goto('/reset')
   await page.getByRole('link', { name: 'Request a new reset link' }).click()
   await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()

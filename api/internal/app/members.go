@@ -415,8 +415,8 @@ func (a *App) invitationResponse(c fiber.Ctx, id, email, token string, status in
 	if err != nil {
 		slog.Warn("invitation email could not be sent", "error", err)
 	}
-	if a.config.Development {
-		result["development_link"] = a.config.Origin + path
+	if a.config.showLinks() {
+		result["invitation_link"] = a.config.Origin + path
 	}
 	a.wake.notify()
 	return c.Status(status).JSON(result)

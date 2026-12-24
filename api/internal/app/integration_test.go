@@ -82,7 +82,7 @@ func TestProjectAccessAndConcurrentScheduling(t *testing.T) {
 
 	colleagueAddress := newID() + "@example.test"
 	var invitation struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	invoke(t, server, owner, "POST", workspace+"/invites", map[string]any{"email": colleagueAddress}, 201, &invitation)
 	colleague, colleagueLogin := verifyInvitation(t, server, invitation.Link, "Project member", "")
@@ -290,7 +290,7 @@ func TestRealtimeReplayBetweenInstancesWithoutBroker(t *testing.T) {
 	invoke(t, sender, owner, "GET", "/workspaces", nil, 200, &workspaces)
 	workspace := "/workspaces/" + workspaces[0].ID
 	var invitation struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	invoke(t, sender, owner, "POST", workspace+"/invites", map[string]any{"email": newID() + "@example.test"}, 201, &invitation)
 	member, record := verifyInvitation(t, sender, invitation.Link, "Message receiver", "")

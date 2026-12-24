@@ -97,7 +97,7 @@ Tasks and chat are available to either project role with the corresponding grant
 
 A task patch requires its current version. Omit untouched fields and send null to clear the assignee or either date. An edit or removal of a milestone, change to project settings, or lead assignment uses the project revision from `get_project`. Send it as `revision` in MCP or as a quoted `If-Match` header over HTTP. Gantt uses inclusive Gregorian dates and reports dependency date overlaps for active tasks. It preserves the dates you enter.
 
-Each expanded write takes a request key. Reuse it with the same request when the result is uncertain. Receipts are scoped to the agent, project, and operation. A stale version or revision requires a fresh read before making a revised request with a new key. Invitation receipts show `pending`, `sent`, `unknown`, or `development`. Use the same key to check an uncertain result. To try delivery again, explicitly resend the pending invitation with a new key. Development uses the server's mail log.
+Each expanded write takes a request key. Reuse it with the same request when the result is uncertain. Receipts are scoped to the agent, project, and operation. A stale version or revision requires a fresh read before making a revised request with a new key. Invitation receipts show `pending`, `sent`, `unknown`, `not_configured`, or `development`. Use the same key to check an uncertain result. To try delivery again, explicitly resend the pending invitation with a new key. `not_configured` means the server does not send email: ask a human Project Manager to resend the invitation from the project's **People** tab and share the link shown there. Development uses the server's mail log.
 
 ## Direct HTTP integrations
 

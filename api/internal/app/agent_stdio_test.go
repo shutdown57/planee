@@ -328,7 +328,7 @@ func TestAgentStdioWorkflow(t *testing.T) {
 	ownerCookie := cookie
 	email := newID() + "@example.test"
 	var workspaceInvite struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	human("", "POST", workspace+"/invites", map[string]string{"email": email, "role": "member"}, 201, &workspaceInvite)
 	cookie = nil
@@ -339,7 +339,7 @@ func TestAgentStdioWorkflow(t *testing.T) {
 	cookie = ownerCookie
 	write("invite_project_contributor", "invite-outsider", map[string]any{"email": "outsider@example.test"}, "inviteToWorkspaceFirst")
 	invitation := write("invite_project_contributor", "invite-contributor", map[string]any{"email": email}, "")
-	if invitation["delivery"] != "development" || invitation["development_link"] != nil {
+	if invitation["delivery"] != "development" || invitation["invitation_link"] != nil {
 		t.Fatal("agent invitation must return delivery state without an acceptance URL")
 	}
 	call("list_project_invitations", projectArgs, "")
@@ -349,7 +349,7 @@ func TestAgentStdioWorkflow(t *testing.T) {
 	}
 	write("revoke_project_invitation", "revoke", map[string]any{"invite": invitation["id"]}, "")
 	var projectInvite struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	human("", "POST", projectPath+"/invites", map[string]string{"email": email, "role": "contributor"}, 201, &projectInvite)
 	cookie = memberCookie

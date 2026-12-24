@@ -247,5 +247,6 @@ h1, h2, h3, h4 { min-width: 0; overflow-wrap: break-word; }
 .gantt-panel .gantt_task_line[class*="planee-gantt-"] .gantt_task_content { color: var(--on-gantt-bar); }
 
 html:lang(fa) body { font-family: var(--font-persian); }
+.gantt-panel { --dhx-gantt-font-family: var(--font-interface); }
 html:lang(fa) .gantt-panel { --dhx-gantt-font-family: var(--font-persian); }
 html:lang(fa) .gantt-panel :is(.gantt_scale_cell, .gantt_grid_head_cell, .gantt_task_content) { direction: rtl; }

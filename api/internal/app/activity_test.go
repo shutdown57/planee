@@ -44,7 +44,7 @@ func TestWorkspaceActivity(t *testing.T) {
 	sharedProject := project(local, owner, "Shared tasks")
 	otherProject := project(other, viewer, "Other tasks")
 	var invite struct {
-		Link string `json:"development_link"`
+		Link string `json:"invitation_link"`
 	}
 	invoke(t, server, owner, "POST", local+"/invites", map[string]string{"email": email}, 201, &invite)
 	viewer, _ = verifyInvitation(t, server, invite.Link, "", viewer)
