@@ -12,6 +12,10 @@ const saved = ref(false)
 const peopleRevision = ref(0)
 const agentsRevision = ref(0)
 watch(current, value => { name.value = value?.name || '' }, { immediate: true })
+async function reload() {
+  error.value = ''
+  try { await loadWorkspaces() } catch (e) { error.value = errorKey(e) }
+}
 async function rename() {
   saved.value = false
   error.value = ''
@@ -26,7 +30,7 @@ async function rename() {
 <template>
   <div class="page-content max-w-4xl">
     <div class="page-heading"><div><h1 class="page-title min-w-0 break-words">{{ $t('ui.workspaceSettings') }}</h1><p v-if="current" class="page-subtitle">{{ current.name }}</p></div><ContextHelp topic="people" section="manage" /></div>
-    <FeedbackAlert v-if="!current">{{ $t('ui.thisWorkspaceIsUnavailable') }}</FeedbackAlert>
+    <LoadFailure v-if="!current" error="ui.thisWorkspaceIsUnavailable" @retry="reload" />
     <template v-else>
       <form v-if="current.role === 'owner' || user?.platform_admin" class="mb-7 flex max-w-md items-end gap-2" @submit.prevent="rename">
         <Field class="flex-1 gap-2"><FieldLabel for="workspace-name">{{ $t('ui.workspaceName') }}</FieldLabel><Input dir="auto" id="workspace-name" v-model="name" required /></Field><Button variant="outline" type="submit">{{ $t('ui.save') }}</Button>

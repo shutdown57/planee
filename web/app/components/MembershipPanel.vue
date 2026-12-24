@@ -84,7 +84,7 @@ async function load(background = false) {
       if (!availableAgents.value.some(agent => agent.id === selectedAgent.value)) selectedAgent.value = ''
     }
     if (canInvite.value) invites.value = await api<Invitation[]>(props.base + '/invites')
-    if (props.scope === 'workspace' && props.role === 'owner') recoverable.value = await api<string[]>(props.base + '/recovery')
+    recoverable.value = props.scope === 'workspace' && props.role === 'owner' ? await api<string[]>(props.base + '/recovery') : []
     if (showAudit.value) await loadAudit(true)
   } catch (e) { error.value = errorKey(e) }
   finally { loading.value = false }

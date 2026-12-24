@@ -40,7 +40,7 @@ Use the [Planee agent setup guide](docs/agents.md) to connect Codex and Claude C
 ## Components and data
 
 - `api/` contains the Go Fiber app, Casbin policies, Goose SQL migrations, and sqlc queries. Its HTTP contract is in [OpenAPI](api/openapi.json).
-- `web/` contains the Nuxt, shadcn-vue, and Tailwind client. Nuxt generates static assets, which NGINX serves alongside the API. DHTMLX Gantt Community Edition renders the timeline in the browser.
+- `web/` contains the Nuxt, shadcn-vue, and Tailwind client. Nuxt generates static assets, which Caddy serves alongside the API. DHTMLX Gantt Community Edition renders the timeline in the browser.
 - PostgreSQL stores sessions, invitations, project memberships, tasks, notifications, and chat history. Valkey Pub/Sub wakes API instances when the PostgreSQL outbox is ready. A database reconciliation loop recovers unread events and messages if the broker is interrupted.
 - Project dates are inclusive calendar dates. A finish-to-start conflict is flagged when a successor starts on or before its predecessor's finish. Edit the dates to resolve it. Kanban, Gantt, List, and My Tasks share task data.
 - Aging work lists a project's in-progress and blocked tasks by elapsed time since the start of their current active period. Tasks already active when tracking began show an unknown age until they start a new period.
@@ -87,12 +87,22 @@ PLANEE_TEST_OWNER_LINK=$(docker compose exec -T api planee bootstrap \
 
 Set `PLANEE_TEST_AGING_OWNER_LINK` to a fresh owner invitation to test Aging work in English and Persian.
 
+To test workspace settings for every role, set `PLANEE_TEST_ADMIN_OWNER_LINK` and `PLANEE_TEST_PLATFORM_ADMIN_LINK` to fresh owner invitations in two workspaces. Set `PLANEE_TEST_PLATFORM_ADMIN_EMAIL` to the second invitation's address and `PLANEE_TEST_PLATFORM_ADMIN_COMMAND` to `docker compose exec -T api planee platform-admin`.
+
 To verify My Tasks across workspaces, set `PLANEE_TEST_TASKS_HALLMARK_LINK` and `PLANEE_TEST_TASKS_WORKSPACE_LINK` to fresh owner invitations for the same email address in workspaces named **Hallmark visual baseline** and **My workspace**.
 
 ## Pilot deployment
 
-Set `PLANEE_DEV=0`, configure the public HTTPS origin and SMTP with STARTTLS, and set a managed database password. The local Compose profile binds to loopback. Put an HTTPS ingress in front of it and preserve the SSE flushing and WebSocket upgrade settings from [the NGINX configuration](deployments/nginx.conf). Run Goose as a one-shot migration before starting the API containers.
+Set `PLANEE_DEV=0`, configure the public HTTPS origin and SMTP with STARTTLS, and set a managed database password. The local Compose profile binds to loopback. For a public server, point the domain's DNS records at it, open ports 80 and 443, and start the production profile:
 
-The API exposes internal `/healthz`, `/readyz`, and `/metrics` endpoints. The reverse proxy forwards the health endpoints. Keep metrics on the internal network. Monitor SSE and chat connections, rejected connections, and the age and depth of the outbox. Back up PostgreSQL and verify a restore in an isolated database before inviting pilot users. Set up SMTP and test real delivery before the pilot.
+```sh
+docker compose -f compose.yaml -f deployments/compose.production.yaml up --build -d
+```
+
+Caddy gets and renews the certificate for `PUBLIC_ORIGIN` and keeps it in the `caddy-data` volume. The migration runs before the API starts.
+
+Sign-in, reset and invitation limits count each visitor by the address Caddy sees: 20 failed attempts a minute per IPv4 address or IPv6 /64 network. After 20 failed passwords in 15 minutes, an account's password checks pause until the window ends or its password is reset. Keep the API port unpublished. If you put a CDN or another proxy in front of Caddy, add its address ranges to Caddy's [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies), or its visitors will share one limit. The counts are kept in API memory, so a restart clears them and each API instance counts separately.
+
+The API exposes internal `/healthz`, `/readyz`, and `/metrics` endpoints. The reverse proxy forwards the health endpoints. Keep metrics on the internal network. Monitor SSE and chat connections, rejected connections, blocked sign-in attempts (`planee_auth_blocked_total`), and the age and depth of the outbox. Back up PostgreSQL and verify a restore in an isolated database before inviting pilot users. Set up SMTP and test real delivery before the pilot.
 
 When upgrading to migration 00004, stop the old API before migrating and start the updated API afterward. The migration takes a snapshot for work-item history, and the updated API records subsequent transitions.

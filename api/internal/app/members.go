@@ -536,7 +536,7 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 	case signedIn.ID != "" && signedIn.Email != pending.Email:
 		return problem(403, "invitationAccount", "Sign out and use the email address that was invited")
 	case existing.ID != "" && signedIn.ID != existing.ID:
-		matches, err := a.checkedPassword(form.Password, existing.PasswordHash)
+		matches, err := a.checkedPassword(ctx, pending.Email, form.Password, existing.PasswordHash)
 		if err != nil {
 			return err
 		}
@@ -547,7 +547,7 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 		if name == "" || len(name) > 120 {
 			return problem(422, "nameRequired", "Enter your name")
 		}
-		encoded, err = a.newPassword(form.Password)
+		encoded, err = a.newPassword(ctx, form.Password)
 		if err != nil {
 			return err
 		}

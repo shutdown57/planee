@@ -125,12 +125,11 @@ func (a *App) runOutbox(ctx context.Context) {
 			if err := client.Do(workCtx, client.B().Publish().Channel(channel).Message("changed").Build()).Error(); err != nil {
 				return err
 			}
-			for _, item := range items {
-				if err := q.DeleteOutbox(workCtx, item.ID); err != nil {
-					return err
-				}
+			ids := make([]int64, len(items))
+			for i, item := range items {
+				ids[i] = item.ID
 			}
-			return nil
+			return q.DeleteOutbox(workCtx, ids)
 		})
 		if err != nil && ctx.Err() == nil {
 			slog.Warn("outbox relay delayed", "error", err)
@@ -157,19 +156,35 @@ func (a *App) notify(ctx context.Context, q *db.Queries, ids []string, notice db
 	return q.EnqueueEvent(ctx, "notification")
 }
 
-func (a *App) noticeVisible(ctx context.Context, uid string, n db.Notification) (bool, error) {
-	var err error
-	switch {
-	case n.Kind == "invitation":
+type noticeScope struct{ workspace, project, conversation string }
+
+// checked holds one batch's access results. Use a new map per batch so revoked access takes effect on the next one.
+func (a *App) noticeVisible(ctx context.Context, uid string, n db.Notification, checked map[noticeScope]bool) (bool, error) {
+	if n.Kind == "invitation" {
 		return true, nil
-	case n.ConversationID != nil:
-		_, err = a.conversationAccess(ctx, a.q, uid, n.WorkspaceID, *n.ConversationID)
-	default:
-		pid := ""
-		if n.ProjectID != nil {
-			pid = *n.ProjectID
-		}
-		_, err = a.role(ctx, a.q, uid, n.WorkspaceID, pid, "read")
+	}
+	scope := noticeScope{workspace: n.WorkspaceID}
+	if n.ConversationID != nil {
+		scope.conversation = *n.ConversationID
+	} else if n.ProjectID != nil {
+		scope.project = *n.ProjectID
+	}
+	if allowed, ok := checked[scope]; ok {
+		return allowed, nil
+	}
+	allowed, err := a.noticeScopeVisible(ctx, uid, scope)
+	if err == nil {
+		checked[scope] = allowed
+	}
+	return allowed, err
+}
+
+func (a *App) noticeScopeVisible(ctx context.Context, uid string, scope noticeScope) (bool, error) {
+	var err error
+	if scope.conversation != "" {
+		_, err = a.conversationAccess(ctx, a.q, uid, scope.workspace, scope.conversation)
+	} else {
+		_, err = a.role(ctx, a.q, uid, scope.workspace, scope.project, "read")
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -201,8 +216,9 @@ func (a *App) notifications(c fiber.Ctx) error {
 	}
 	visible := []db.Notification{}
 	var next int64
+	checked := map[noticeScope]bool{}
 	for _, n := range items {
-		allowed, err := a.noticeVisible(ctx, uid, n)
+		allowed, err := a.noticeVisible(ctx, uid, n, checked)
 		if err != nil {
 			return err
 		}
@@ -293,9 +309,10 @@ func (a *App) deliverNotifications(ctx context.Context, stream *sse.Stream, toke
 	if err != nil {
 		return position, false, err
 	}
+	checked := map[noticeScope]bool{}
 	for _, n := range items {
 		position = n.Sequence
-		allowed, err := a.noticeVisible(ctx, uid, n)
+		allowed, err := a.noticeVisible(ctx, uid, n, checked)
 		if err != nil {
 			return position, false, err
 		}
@@ -695,7 +712,7 @@ func (a *App) metrics(c fiber.Ctx) error {
 	}
 	c.Type("txt")
 	return c.SendString(fmt.Sprintf(
-		"planee_sse_connections %d\nplanee_chat_connections %d\nplanee_connection_rejects_total %d\nplanee_outbox_pending %d\nplanee_outbox_oldest_seconds %g\n",
-		a.streamCount.Load(), a.chatCount.Load(), a.connectionRejects.Load(), result.Pending, result.LagSeconds,
+		"planee_sse_connections %d\nplanee_chat_connections %d\nplanee_connection_rejects_total %d\nplanee_auth_blocked_total %d\nplanee_outbox_pending %d\nplanee_outbox_oldest_seconds %g\n",
+		a.streamCount.Load(), a.chatCount.Load(), a.connectionRejects.Load(), a.authBlocked.Load(), result.Pending, result.LagSeconds,
 	))
 }

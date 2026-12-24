@@ -1,0 +1,32 @@
+# Caddy as the public HTTPS server:
+# docker compose -f compose.yaml -f deployments/compose.production.yaml up --build -d
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a database password}
+
+  api:
+    environment:
+      PLANEE_DEV: "0"
+
+  migrate:
+    environment:
+      PLANEE_DEV: "0"
+
+  web:
+    environment:
+      SITE_ADDRESS: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN to the public https origin}
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+
+networks:
+  default:
+    # Without IPv6 here, Docker relays IPv6 visitors from one address and they would share a sign-in limit.
+    enable_ipv6: true
+
+volumes:
+  caddy-data:

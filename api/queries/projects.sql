@@ -2,6 +2,11 @@
 INSERT INTO projects (id, workspace_id, name, description) VALUES ($1,$2,$3,$4) RETURNING *;
 -- name: GetProject :one
 SELECT * FROM projects WHERE id = $1 AND workspace_id = $2;
+-- name: ProjectAccess :one
+SELECT sqlc.embed(p), m.role FROM projects p
+JOIN project_members m ON m.project_id = p.id AND m.workspace_id = p.workspace_id
+JOIN workspace_members w ON w.workspace_id = m.workspace_id AND w.user_id = m.user_id
+WHERE p.id = sqlc.arg(project_id) AND p.workspace_id = sqlc.arg(workspace_id) AND m.user_id = sqlc.arg(user_id);
 -- name: LockProject :one
 SELECT * FROM projects WHERE id = $1 AND workspace_id = $2 FOR UPDATE;
 -- name: ListProjects :many
@@ -41,8 +46,12 @@ WHERE current_task.id = $1 AND current_task.project_id = $2 AND current_task.ver
 -- name: MoveTask :one
 UPDATE tasks SET status = $3, rank = $4, version = version + 1, updated_at = now()
 WHERE id = $1 AND project_id = $2 AND version = sqlc.arg(expected_version) AND NOT archived RETURNING *;
--- name: SetTaskRank :exec
-UPDATE tasks SET rank = $3 WHERE id = $1 AND project_id = $2;
+-- name: ColumnRanks :many
+SELECT id, rank FROM tasks WHERE project_id = $1 AND status = $2 AND NOT archived ORDER BY rank, id;
+-- name: SetTaskRanks :exec
+UPDATE tasks AS t SET rank = o.rank
+FROM (SELECT unnest(sqlc.arg(ids)::text[]) AS id, unnest(sqlc.arg(ranks)::bigint[]) AS rank) o
+WHERE t.id = o.id AND t.project_id = sqlc.arg(project_id);
 -- name: ClearProjectAssignments :exec
 UPDATE tasks SET assignee_id = NULL, version = version + 1, updated_at = now() WHERE project_id = $1 AND assignee_id = $2;
 -- name: ClearWorkspaceAssignments :exec

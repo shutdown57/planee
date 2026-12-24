@@ -17,8 +17,8 @@ DELETE FROM sessions WHERE user_id = $1;
 INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '30 minutes');
 -- name: ConsumePasswordReset :one
 DELETE FROM password_resets WHERE token_hash = $1 AND expires_at > now() RETURNING user_id;
--- name: SetPassword :exec
-UPDATE users SET password_hash = $2 WHERE id = $1;
+-- name: SetPassword :one
+UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING email;
 -- name: DeleteUserResets :exec
 DELETE FROM password_resets WHERE user_id = $1;
 -- name: CreateWorkspace :exec

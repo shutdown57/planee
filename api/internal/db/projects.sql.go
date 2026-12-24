@@ -55,6 +55,40 @@ func (q *Queries) ClearWorkspaceAssignments(ctx context.Context, arg ClearWorksp
 	return err
 }
 
+const columnRanks = `-- name: ColumnRanks :many
+SELECT id, rank FROM tasks WHERE project_id = $1 AND status = $2 AND NOT archived ORDER BY rank, id
+`
+
+type ColumnRanksParams struct {
+	ProjectID string `json:"project_id"`
+	Status    string `json:"status"`
+}
+
+type ColumnRanksRow struct {
+	ID   string `json:"id"`
+	Rank int64  `json:"rank"`
+}
+
+func (q *Queries) ColumnRanks(ctx context.Context, arg ColumnRanksParams) ([]ColumnRanksRow, error) {
+	rows, err := q.db.Query(ctx, columnRanks, arg.ProjectID, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ColumnRanksRow{}
+	for rows.Next() {
+		var i ColumnRanksRow
+		if err := rows.Scan(&i.ID, &i.Rank); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createEntry = `-- name: CreateEntry :exec
 INSERT INTO task_entries (task_id, actor_id, kind, body) VALUES ($1,$2,$3,$4)
 `
@@ -604,6 +638,40 @@ func (q *Queries) MyTasks(ctx context.Context, arg MyTasksParams) ([]MyTasksRow,
 	return items, nil
 }
 
+const projectAccess = `-- name: ProjectAccess :one
+SELECT p.id, p.workspace_id, p.name, p.description, p.archived, p.lead_id, p.revision, m.role FROM projects p
+JOIN project_members m ON m.project_id = p.id AND m.workspace_id = p.workspace_id
+JOIN workspace_members w ON w.workspace_id = m.workspace_id AND w.user_id = m.user_id
+WHERE p.id = $1 AND p.workspace_id = $2 AND m.user_id = $3
+`
+
+type ProjectAccessParams struct {
+	ProjectID   string `json:"project_id"`
+	WorkspaceID string `json:"workspace_id"`
+	UserID      string `json:"user_id"`
+}
+
+type ProjectAccessRow struct {
+	Project Project `json:"project"`
+	Role    string  `json:"role"`
+}
+
+func (q *Queries) ProjectAccess(ctx context.Context, arg ProjectAccessParams) (ProjectAccessRow, error) {
+	row := q.db.QueryRow(ctx, projectAccess, arg.ProjectID, arg.WorkspaceID, arg.UserID)
+	var i ProjectAccessRow
+	err := row.Scan(
+		&i.Project.ID,
+		&i.Project.WorkspaceID,
+		&i.Project.Name,
+		&i.Project.Description,
+		&i.Project.Archived,
+		&i.Project.LeadID,
+		&i.Project.Revision,
+		&i.Role,
+	)
+	return i, err
+}
+
 const searchTasks = `-- name: SearchTasks :many
 SELECT t.id, t.project_id, t.created_by, t.title, t.description, t.status, t.priority, t.assignee_id, t.labels, t.start_date, t.finish_date, t.rank, t.version, t.archived, t.updated_at, p.name AS project_name, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id
 JOIN project_members m ON m.project_id = p.id
@@ -676,18 +744,20 @@ func (q *Queries) SearchTasks(ctx context.Context, arg SearchTasksParams) ([]Sea
 	return items, nil
 }
 
-const setTaskRank = `-- name: SetTaskRank :exec
-UPDATE tasks SET rank = $3 WHERE id = $1 AND project_id = $2
+const setTaskRanks = `-- name: SetTaskRanks :exec
+UPDATE tasks AS t SET rank = o.rank
+FROM (SELECT unnest($2::text[]) AS id, unnest($3::bigint[]) AS rank) o
+WHERE t.id = o.id AND t.project_id = $1
 `
 
-type SetTaskRankParams struct {
-	ID        string `json:"id"`
-	ProjectID string `json:"project_id"`
-	Rank      int64  `json:"rank"`
+type SetTaskRanksParams struct {
+	ProjectID string   `json:"project_id"`
+	Ids       []string `json:"ids"`
+	Ranks     []int64  `json:"ranks"`
 }
 
-func (q *Queries) SetTaskRank(ctx context.Context, arg SetTaskRankParams) error {
-	_, err := q.db.Exec(ctx, setTaskRank, arg.ID, arg.ProjectID, arg.Rank)
+func (q *Queries) SetTaskRanks(ctx context.Context, arg SetTaskRanksParams) error {
+	_, err := q.db.Exec(ctx, setTaskRanks, arg.ProjectID, arg.Ids, arg.Ranks)
 	return err
 }
 

@@ -77,18 +77,27 @@ func passwordMatches(password, encoded string) bool {
 	return subtle.ConstantTimeCompare(data[16:], passwordHash(password, data[:16])) == 1
 }
 
-func (a *App) passwordWork() (func(), error) {
+func (a *App) passwordWork(ctx context.Context) (func(), error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	select {
 	case a.passwordSlots <- struct{}{}:
 		return func() { <-a.passwordSlots }, nil
-	default:
+	case <-ctx.Done():
+		a.authBlocked.Add(1)
 		return nil, problem(429, "loginRateLimited", "Too many sign-in attempts. Try again shortly.")
 	}
 }
 
-func (a *App) checkedPassword(password, encoded string) (bool, error) {
-	release, err := a.passwordWork()
+// checkedPassword counts failures by email, known or not, so guesses spread over many addresses are limited too.
+func (a *App) checkedPassword(ctx context.Context, email, password, encoded string) (bool, error) {
+	if !a.passwordFailures.take(email) {
+		a.authBlocked.Add(1)
+		return false, problem(429, "signInPaused", "Too many failed attempts for this account. Try again in 15 minutes or reset your password.")
+	}
+	release, err := a.passwordWork(ctx)
 	if err != nil {
+		a.passwordFailures.refund(email)
 		return false, err
 	}
 	defer release()
@@ -98,11 +107,15 @@ func (a *App) checkedPassword(password, encoded string) (bool, error) {
 		}
 		return false, nil
 	}
-	return passwordMatches(password, encoded), nil
+	matches := passwordMatches(password, encoded)
+	if matches {
+		a.passwordFailures.refund(email)
+	}
+	return matches, nil
 }
 
-func (a *App) newPassword(password string) (string, error) {
-	release, err := a.passwordWork()
+func (a *App) newPassword(ctx context.Context, password string) (string, error) {
+	release, err := a.passwordWork(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -149,7 +162,7 @@ func (a *App) login(c fiber.Ctx) error {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	matches, err := a.checkedPassword(form.Password, user.PasswordHash)
+	matches, err := a.checkedPassword(ctx, email, form.Password, user.PasswordHash)
 	if err != nil {
 		return err
 	}
@@ -206,6 +219,10 @@ func (a *App) forgot(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if !a.resetEmails.take(email) {
+		a.authBlocked.Add(1)
+		return c.SendStatus(204)
+	}
 	user, err := a.q.UserByEmail(c.Context(), email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c.SendStatus(204)
@@ -228,11 +245,12 @@ func (a *App) reset(c fiber.Ctx) error {
 	if err := input(c, &form); err != nil {
 		return err
 	}
-	hash, err := a.newPassword(form.Password)
+	ctx := c.Context()
+	hash, err := a.newPassword(ctx, form.Password)
 	if err != nil {
 		return err
 	}
-	ctx := c.Context()
+	var email string
 	err = a.tx(ctx, func(q *db.Queries) error {
 		user, err := q.ConsumePasswordReset(ctx, digest(form.Token))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -241,7 +259,8 @@ func (a *App) reset(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if err := q.SetPassword(ctx, db.SetPasswordParams{ID: user, PasswordHash: hash}); err != nil {
+		email, err = q.SetPassword(ctx, db.SetPasswordParams{ID: user, PasswordHash: hash})
+		if err != nil {
 			return err
 		}
 		if err := q.DeleteUserResets(ctx, user); err != nil {
@@ -255,6 +274,7 @@ func (a *App) reset(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	a.passwordFailures.clear(email)
 	a.wake.notify()
 	a.setCookie(c, "", -1)
 	return c.SendStatus(204)

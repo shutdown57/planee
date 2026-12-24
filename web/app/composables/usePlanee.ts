@@ -88,8 +88,7 @@ export function usePlanee() {
     const attempt = ++sessionLoad.value
     issue.value = ''
     try {
-      const account = await api<SessionUser>('/auth/me')
-      const items = await api<Workspace[]>('/workspaces')
+      const [account, items] = await Promise.all([api<SessionUser>('/auth/me'), api<Workspace[]>('/workspaces')])
       if (attempt !== sessionLoad.value) return
       workspaces.value = items
       user.value = account

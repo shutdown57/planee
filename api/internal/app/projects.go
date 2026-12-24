@@ -74,11 +74,7 @@ func insertProject(ctx context.Context, q *db.Queries, wid string, form projectF
 }
 
 func (a *App) project(c fiber.Ctx) error {
-	role, err := a.require(c, "read")
-	if err != nil {
-		return err
-	}
-	p, err := a.q.GetProject(c.Context(), db.GetProjectParams{ID: projectID(c), WorkspaceID: workspace(c)})
+	p, role, err := a.projectAccess(c.Context(), a.q, actor(c).ID, workspace(c), projectID(c), "read")
 	if err != nil {
 		return err
 	}
@@ -357,28 +353,31 @@ func (a *App) moveTask(c fiber.Ctx) error {
 		if old.Archived || old.Version != form.Version {
 			return staleTask()
 		}
-		items, err := q.ListTasks(ctx, p.ID)
+		column, err := q.ColumnRanks(ctx, db.ColumnRanksParams{ProjectID: p.ID, Status: form.Status})
 		if err != nil {
 			return err
 		}
-		order := []string{}
-		for _, candidate := range items {
-			if candidate.Status == form.Status && !candidate.Archived && candidate.ID != id {
-				order = append(order, candidate.ID)
-			}
-		}
-		index := len(order)
+		column = slices.DeleteFunc(column, func(item db.ColumnRanksRow) bool { return item.ID == id })
+		index := len(column)
 		if form.Before != "" {
-			if index = slices.Index(order, form.Before); index < 0 {
+			index = slices.IndexFunc(column, func(item db.ColumnRanksRow) bool { return item.ID == form.Before })
+			if index < 0 {
 				return problem(409, "boardConflict", "The destination changed. Reload the board and try again.")
 			}
 		}
-		order = slices.Insert(order, index, id)
-		for rank, item := range order {
-			if item == id {
-				continue
+		shifted := db.SetTaskRanksParams{ProjectID: p.ID}
+		for i, item := range column {
+			rank := int64(i + 1)
+			if i >= index {
+				rank++
 			}
-			if err := q.SetTaskRank(ctx, db.SetTaskRankParams{ID: item, ProjectID: p.ID, Rank: int64(rank + 1)}); err != nil {
+			if item.Rank != rank {
+				shifted.Ids = append(shifted.Ids, item.ID)
+				shifted.Ranks = append(shifted.Ranks, rank)
+			}
+		}
+		if len(shifted.Ids) > 0 {
+			if err := q.SetTaskRanks(ctx, shifted); err != nil {
 				return err
 			}
 		}

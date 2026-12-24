@@ -57,7 +57,7 @@ INSERT INTO outbox (topic) VALUES ($1);
 -- name: ClaimOutbox :many
 SELECT id, topic FROM outbox ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED;
 -- name: DeleteOutbox :exec
-DELETE FROM outbox WHERE id = $1;
+DELETE FROM outbox WHERE id = ANY(sqlc.arg(ids)::bigint[]);
 -- name: OutboxStatus :one
 SELECT count(*) AS pending, coalesce(extract(epoch FROM (now() - min(created_at))), 0)::double precision AS lag_seconds
 FROM outbox;

@@ -78,7 +78,7 @@ for attempt in {1..60}; do
     fi
     sleep 1
 done
-"${compose[@]}" exec -T web nginx -t
+"${compose[@]}" exec -T web caddy validate --config /etc/caddy/Caddyfile
 "${compose[@]}" exec -T postgres createdb --username planee planee_upgrade
 db_host=$("${compose[@]}" port postgres 5432)
 export PLANEE_TEST_DATABASE_URL="postgres://planee:$POSTGRES_PASSWORD@$db_host/planee?sslmode=disable"
@@ -111,6 +111,10 @@ invite PLANEE_TEST_HELP_OWNER_LINK 'Help browser test' help@example.test
 invite PLANEE_TEST_AGING_OWNER_LINK 'Aging browser test' aging@example.test
 invite PLANEE_TEST_TASKS_HALLMARK_LINK 'Hallmark visual baseline' assignments@example.test
 invite PLANEE_TEST_TASKS_WORKSPACE_LINK 'My workspace' assignments@example.test
+invite PLANEE_TEST_ADMIN_OWNER_LINK 'Admin browser test' admin-owner@example.test
+invite PLANEE_TEST_PLATFORM_ADMIN_LINK 'Platform admin browser test' platform-admin@example.test
+export PLANEE_TEST_PLATFORM_ADMIN_EMAIL=platform-admin@example.test
+export PLANEE_TEST_PLATFORM_ADMIN_COMMAND="${compose[*]} exec -T api planee platform-admin"
 
 export PLANEE_TEST_ORIGIN=$PUBLIC_ORIGIN
 export PLANEE_TEST_VERIFY_ASSETS=1
@@ -123,3 +127,28 @@ node -e '
         process.exit(1);
     }
 ' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
+
+# A visitor cannot escape the sign-in limit with a forged address, and another visitor is not affected by it.
+sign_in='{"email":"limit@example.test","password":"wrong password for limit"}'
+for attempt in {1..21}; do
+    limited=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -H "Origin: $PUBLIC_ORIGIN" -H 'Content-Type: application/json' \
+        -H "X-Forwarded-For: 203.0.113.$attempt" -d "${sign_in/limit@/limit$attempt@}" "$PUBLIC_ORIGIN/api/v1/auth/login")
+done
+other=$("${compose[@]}" exec -T valkey bash -c 'exec 3<>/dev/tcp/web/8080; printf "POST /api/v1/auth/login HTTP/1.1\r\nHost: web\r\nOrigin: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" "$1" "${#2}" "$2" >&3; head -n 1 <&3' _ "$PUBLIC_ORIGIN" "$sign_in")
+if [[ $limited != 429 || $other != *' 401 '* ]]; then
+    printf 'Unexpected sign-in limits: repeated visitor got %s, another visitor got %s.\n' "$limited" "$other" >&2
+    exit 1
+fi
+
+# With the API down, pages must still load and API calls must return the error format the app reads.
+"${compose[@]}" stop api
+check_outage() {
+    local path=$1 status=$2 text=$3
+    if [[ $(curl -sS --max-time 10 -o "$scratch/outage" -w '%{http_code}' "$PUBLIC_ORIGIN$path") != "$status" ]] || ! grep -qF -- "$text" "$scratch/outage"; then
+        printf 'Unexpected response from %s while the API is down.\n' "$path" >&2
+        exit 1
+    fi
+}
+check_outage /login 200 '<div id="__nuxt">'
+check_outage /api/v1/auth/me 502 '"code":"serviceUnavailable"'
+check_outage /help 502 '<div id="__nuxt">'

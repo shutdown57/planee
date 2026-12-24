@@ -13,6 +13,7 @@ const { user, workspace, projectVersion } = usePlanee()
 const wid = computed(() => String(route.params.workspace))
 const projects = ref<Project[]>([])
 const loading = ref(true)
+const attempt = ref(0)
 const error = ref('')
 const createError = ref('')
 const open = ref(false)
@@ -21,7 +22,7 @@ const description = ref('')
 const busy = ref(false)
 const canCreate = computed(() => workspace.value?.id === wid.value && ['owner','admin'].includes(workspace.value.role || ''))
 
-watch(wid, async (id, _, onCleanup) => {
+watch([wid, attempt], async ([id], _, onCleanup) => {
   const abort = new AbortController()
   onCleanup(() => abort.abort())
   loading.value = true
@@ -66,7 +67,7 @@ async function create() {
     </div>
     <WorkspaceActivity v-if="user" :workspace-id="wid" :user-id="user.id" />
     <p v-if="loading" role="status" class="loading-panel">{{ $t('ui.loadingProjects') }}</p>
-    <FeedbackAlert v-else-if="error">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
+    <LoadFailure v-else-if="error" :error="error" @retry="attempt++" />
     <EmptyState v-else-if="!projects.length" :title="$t('ui.noProjectsYet')" :description="$t(canCreate ? 'ui.createAProjectToStartOrganizingWork' : 'ui.acceptAProjectInvitationToSeeItHere')"><template #icon><FolderKanban /></template></EmptyState>
     <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <NuxtLink v-for="project in projects" :key="project.id" :to="projectPath(wid, project.id)" class="group block rounded-xl">

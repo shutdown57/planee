@@ -10,9 +10,8 @@ COPY skills/planee/SKILL.md /src/skills/planee/SKILL.md
 COPY api/openapi.json /src/api/openapi.json
 RUN npm run generate
 
-FROM nginx:1.28.3-alpine
-COPY deployments/nginx.conf /etc/nginx/conf.d/default.conf
-COPY deployments/nginx-help-headers.conf /etc/nginx/planee-help-headers.conf
-COPY --from=build /src/web/.output/public/ /usr/share/nginx/html/
+FROM caddy:2.11.9-alpine
+COPY deployments/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /src/web/.output/public/ /srv/
 COPY --from=build /src/web/.output/private-help/ /opt/planee/private/_planee/help/
 EXPOSE 8080

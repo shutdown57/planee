@@ -58,11 +58,7 @@ func (a *App) agentProjectWorkRoutes(p fiber.Router) {
 }
 
 func (a *App) agentProject(c fiber.Ctx) error {
-	role, err := a.require(c, "read")
-	if err != nil {
-		return err
-	}
-	p, err := a.q.GetProject(c.Context(), db.GetProjectParams{ID: projectID(c), WorkspaceID: workspace(c)})
+	p, role, err := a.projectAccess(c.Context(), a.q, actor(c).ID, workspace(c), projectID(c), "read")
 	if err != nil {
 		return err
 	}
@@ -79,10 +75,7 @@ func (a *App) agentProject(c fiber.Ctx) error {
 }
 
 func (a *App) projectRevision(c fiber.Ctx) error {
-	if _, err := a.require(c, "read"); err != nil {
-		return err
-	}
-	p, err := a.q.GetProject(c.Context(), db.GetProjectParams{ID: projectID(c), WorkspaceID: workspace(c)})
+	p, _, err := a.projectAccess(c.Context(), a.q, actor(c).ID, workspace(c), projectID(c), "read")
 	if err != nil {
 		return err
 	}

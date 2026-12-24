@@ -1,0 +1,141 @@
+{
+	admin off
+	persist_config off
+}
+
+(api) {
+	reverse_proxy api:8080 {
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 60s
+			# Stay below the API's 90s idle timeout so a closing connection is never reused.
+			keepalive 60s
+		}
+	}
+}
+
+(security) {
+	header {
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		-Server
+		defer
+	}
+}
+
+(signed_in) {
+	header {
+		Cache-Control "private, no-store"
+		-ETag
+		-Last-Modified
+		defer
+	}
+	request_header -If-None-Match
+	request_header -If-Modified-Since
+}
+
+# An https:// origin turns on automatic certificates. Local development serves plain HTTP on 8080.
+{$SITE_ADDRESS::8080} {
+	root * /srv
+	log
+	import security
+
+	handle /api/* {
+		@streams path /api/v1/events /api/v1/chat/ws
+		log_skip @streams
+		request_body {
+			max_size 128KiB
+		}
+		# One-time tokens are only returned by writes. Leave those uncompressed (BREACH).
+		@reads {
+			method GET
+			not path /api/v1/events /api/v1/chat/ws
+		}
+		encode @reads zstd gzip
+		import api
+	}
+
+	@health path /healthz /readyz
+	handle @health {
+		import api
+	}
+
+	@help path_regexp (?i)^/help(/|$)
+	handle @help {
+		import signed_in
+		encode zstd gzip
+		forward_auth api:8080 {
+			uri /api/v1/auth/me
+			@signed_out status 401
+			handle_response @signed_out {
+				redir * /login 302
+			}
+		}
+		rewrite /index.html
+		file_server
+	}
+
+	handle /_planee/help/* {
+		import signed_in
+		encode zstd gzip
+		forward_auth api:8080 {
+			uri /api/v1/auth/me
+		}
+		root * /opt/planee/private
+		file_server
+	}
+
+	handle /_nuxt/* {
+		@built {
+			file
+			not path /_nuxt/builds/latest.json
+		}
+		header @built Cache-Control "public, max-age=31536000, immutable"
+		header /_nuxt/builds/latest.json Cache-Control "no-cache"
+		file_server {
+			precompressed br gzip
+		}
+	}
+
+	# Keep in step with web/app/pages. Other addresses get the app's error page with status 404.
+	@pages path_regexp (?i)^/(((inbox|invite|login|my-tasks|reset|settings)|w/[^/]+(/(messages|my-tasks|people|projects/[^/]+))?)/?)?$
+	handle @pages {
+		header Cache-Control "no-cache"
+		encode zstd gzip
+		rewrite /index.html
+		file_server
+	}
+
+	handle {
+		error 404
+	}
+
+	handle_errors {
+		import security
+		header Cache-Control "no-store"
+
+		@api path /api/*
+		handle @api {
+			map {err.status_code} {problem_code} {problem_title} {
+				413 requestTooLarge "Request is too large"
+				502 serviceUnavailable "Planee is temporarily unavailable"
+				503 serviceUnavailable "Planee is temporarily unavailable"
+				504 serviceUnavailable "Planee is temporarily unavailable"
+				default generic "Something went wrong"
+			}
+			header Content-Type "application/problem+json"
+			respond `{"type":"about:blank","title":"{problem_title}","status":{err.status_code},"code":"{problem_code}"}` {err.status_code}
+		}
+
+		@files path /_nuxt/* /_planee/* /healthz /readyz
+		handle @files {
+			respond "{err.status_code} {err.status_text}" {err.status_code}
+		}
+
+		handle {
+			rewrite /404.html
+			file_server
+		}
+	}
+}

@@ -638,8 +638,8 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash string) (SessionUse
 	return i, err
 }
 
-const setPassword = `-- name: SetPassword :exec
-UPDATE users SET password_hash = $2 WHERE id = $1
+const setPassword = `-- name: SetPassword :one
+UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING email
 `
 
 type SetPasswordParams struct {
@@ -647,9 +647,11 @@ type SetPasswordParams struct {
 	PasswordHash string `json:"password_hash"`
 }
 
-func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) error {
-	_, err := q.db.Exec(ctx, setPassword, arg.ID, arg.PasswordHash)
-	return err
+func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (string, error) {
+	row := q.db.QueryRow(ctx, setPassword, arg.ID, arg.PasswordHash)
+	var email string
+	err := row.Scan(&email)
+	return email, err
 }
 
 const setProjectRole = `-- name: SetProjectRole :execrows

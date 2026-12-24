@@ -24,6 +24,7 @@ const leadBusy = ref(false)
 const model = ref<ProjectTasks>({tasks:[], dependencies:[], milestones:[]})
 const agingRevision = ref(0)
 const loading = ref(true)
+const attempt = ref(0)
 const failure = ref('')
 const error = ref('')
 const assignee = ref('all')
@@ -138,7 +139,7 @@ async function load(path: string, signal?: AbortSignal, background = false) {
   model.value = work
   people.value = members
 }
-watch(base, async (path, _, onCleanup) => {
+watch([base, attempt], async ([path], _, onCleanup) => {
   revisionCheck?.abort()
   revisionCheck = undefined
   settingsSave?.abort()
@@ -285,7 +286,7 @@ async function saveSettings(archived = settings.archived) {
 <template>
   <div class="page-content project-page" :data-bounded="boundedView ? '' : undefined">
     <p v-if="loading" class="loading-panel" role="status">{{ $t('ui.loadingProject') }}</p>
-    <FeedbackAlert v-else-if="failure">{{ $t(failure, $t('errors.generic')) }}</FeedbackAlert>
+    <LoadFailure v-else-if="failure" :error="failure" @retry="attempt++" />
     <template v-else-if="project">
       <div class="page-heading">
         <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 class="page-title break-words"><bdi>{{ project.name }}</bdi></h1><Badge v-if="project.archived" variant="secondary">{{ $t('ui.archived') }}</Badge></div><p v-if="project.description" class="page-subtitle whitespace-pre-wrap"><bdi>{{ project.description }}</bdi></p><p v-if="lead" class="page-subtitle">{{ $t('agents.projectLead') }} · <bdi>{{ lead.name }}</bdi></p></div>

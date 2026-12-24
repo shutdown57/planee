@@ -17,7 +17,6 @@ import (
 
 	"github.com/casbin/casbin/v3"
 	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -72,6 +71,9 @@ type App struct {
 	wake              *signal
 	lifecycle         context.Context
 	passwordSlots     chan struct{}
+	passwordFailures  *attemptLimit
+	resetEmails       *attemptLimit
+	authBlocked       atomic.Int64
 }
 
 func Open(ctx context.Context, cfg Config, useValkey bool) (*App, error) {
@@ -88,7 +90,8 @@ func Open(ctx context.Context, cfg Config, useValkey bool) (*App, error) {
 		pool.Close()
 		return nil, err
 	}
-	a := &App{config: cfg, pool: pool, q: db.New(pool), policy: policy, wake: newSignal(), lifecycle: ctx, connections: make(map[string]int), passwordSlots: make(chan struct{}, 4)}
+	a := &App{config: cfg, pool: pool, q: db.New(pool), policy: policy, wake: newSignal(), lifecycle: ctx, connections: make(map[string]int), passwordSlots: make(chan struct{}, 4),
+		passwordFailures: newAttemptLimit(20, 15*time.Minute), resetEmails: newAttemptLimit(3, 15*time.Minute)}
 	if useValkey {
 		go a.runOutbox(ctx)
 		go a.receiveWakeups(ctx)
@@ -111,6 +114,9 @@ func (a *App) HTTP() *fiber.App {
 		AppName: "Planee", BodyLimit: 128 << 10,
 		ReadTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second,
 		ErrorHandler: problemResponse,
+		// Caddy replaces any X-Forwarded-For a visitor sends. Accept the header only from the internal network.
+		ProxyHeader: fiber.HeaderXForwardedFor, EnableIPValidation: true,
+		TrustProxy: true, TrustProxyConfig: fiber.TrustProxyConfig{Private: true, Loopback: true},
 	})
 	server.Get("/metrics", a.metrics)
 	server.Get("/healthz", func(c fiber.Ctx) error { return c.SendStatus(200) })
@@ -125,14 +131,13 @@ func (a *App) HTTP() *fiber.App {
 	a.agentRoutes(server)
 	api := server.Group("/api/v1", a.httpGuard)
 	auth := api.Group("/auth")
-	throttle := limiter.New(limiter.Config{Max: 20, Expiration: time.Minute, LimitReached: func(c fiber.Ctx) error {
-		return problem(429, "rateLimited", "Too many attempts. Try again shortly.")
-	}})
-	auth.Post("/login", throttle, a.login)
-	auth.Post("/forgot-password", throttle, a.forgot)
-	auth.Post("/reset-password", throttle, a.reset)
-	auth.Post("/invite", throttle, a.inviteInfo)
-	auth.Post("/accept-invite", throttle, a.acceptInvite)
+	// Successful attempts are free so people sharing an address can sign in. The ceiling still bounds password work.
+	ceiling, failures := a.visitorLimit(200, false), a.visitorLimit(20, true)
+	auth.Post("/login", ceiling, failures, a.login)
+	auth.Post("/forgot-password", a.visitorLimit(20, false), a.forgot)
+	auth.Post("/reset-password", ceiling, failures, a.reset)
+	auth.Post("/invite", ceiling, failures, a.inviteInfo)
+	auth.Post("/accept-invite", ceiling, failures, a.acceptInvite)
 	auth.Get("/me", a.authenticate, a.me)
 	auth.Post("/logout", a.authenticate, a.logout)
 
@@ -328,14 +333,17 @@ func (a *App) role(ctx context.Context, q *db.Queries, uid, wid, pid, action str
 		}
 		return "", problem(403, "forbidden", "You do not have permission for this action")
 	}
-	if _, err := q.GetProject(ctx, db.GetProjectParams{ID: pid, WorkspaceID: wid}); err != nil {
-		return "", err
-	}
-	role, err := q.ProjectRole(ctx, db.ProjectRoleParams{ProjectID: pid, UserID: uid})
+	_, role, err := a.projectAccess(ctx, q, uid, wid, pid, action)
+	return role, err
+}
+
+func (a *App) projectAccess(ctx context.Context, q *db.Queries, uid, wid, pid, action string) (db.Project, string, error) {
+	access, err := q.ProjectAccess(ctx, db.ProjectAccessParams{ProjectID: pid, WorkspaceID: wid, UserID: uid})
 	if err != nil {
-		return "", err
+		return db.Project{}, "", err
 	}
-	return a.enforceRole(role, "project", action)
+	role, err := a.enforceRole(access.Role, "project", action)
+	return access.Project, role, err
 }
 
 func (a *App) enforceRole(role, scope, action string) (string, error) {

@@ -68,6 +68,8 @@ export default defineNuxtConfig({
       }
     },
   },
+  // Caddy serves these build-time copies.
+  nitro: { compressPublicAssets: { gzip: true, brotli: true } },
   compatibilityDate: '2026-12-20',
   modules: ['@nuxtjs/i18n', '@nuxtjs/color-mode'],
   colorMode: {
