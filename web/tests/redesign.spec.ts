@@ -302,6 +302,87 @@ test('both My Tasks scopes sort within their existing groups', async ({ page }) 
   }
 })
 
+test('workspace home previews five open assignments in stable due-date order', async ({ page }) => {
+  await stubWorkspace(page, sortableWork([
+    { id: 'undated', title: 'Undated task' },
+    { id: 'same-b', title: 'First same-day task', finish_date: '2099-01-01' },
+    { id: 'late', title: 'Latest task', finish_date: '2099-01-04' },
+    { id: 'old', title: 'Overdue task', finish_date: '2000-01-01' },
+    { id: 'done', title: 'Completed task', status: 'done', finish_date: '2000-01-01' },
+    { id: 'same-a', title: 'Second same-day task', finish_date: '2099-01-01' },
+    { id: 'next', title: 'Next dated task', finish_date: '2099-01-02' },
+    { id: 'archived', title: 'Archived task', archived: true, finish_date: '2000-01-01' },
+  ]))
+  await page.goto(workspacePath)
+  const preview = page.getByRole('region', { name: 'My Tasks' })
+  await expect(preview.locator('li a bdi:first-child').filter({ hasText: /task/i })).toHaveText([
+    'Overdue task', 'First same-day task', 'Second same-day task', 'Next dated task', 'Latest task',
+  ])
+  await expect(preview.getByRole('link', { name: 'View My Tasks' })).toHaveAttribute('href', workspacePath + '/my-tasks')
+  await preview.getByRole('link', { name: /Overdue task/ }).click()
+  await expect(page).toHaveURL(projectPath + '?task=old')
+})
+
+test('workspace preview retries independently and clears tasks when switching workspaces', async ({ page }) => {
+  const otherId = 'workspace-other'
+  const work = sortableWork([{ id: 'first', title: 'Original workspace task' }])
+  await stubWorkspace(page, work)
+  await page.route('**/api/v1/workspaces', route => route.fulfill({
+    json: [
+      { id: workspaceId, name: 'Design workspace', role: 'owner' },
+      { id: otherId, name: 'Other workspace', role: 'member' },
+    ],
+  }))
+  await page.route('**/api/v1' + workspaceAPI + '/my-tasks', route => route.fulfill({
+    status: 500, json: { code: 'generic' },
+  }), { times: 1 })
+  let finishLoading!: () => void
+  const loading = new Promise<void>(resolve => { finishLoading = resolve })
+  await page.route('**/api/v1/workspaces/' + otherId + '/my-tasks', async route => {
+    await loading
+    await route.fulfill({ json: [] })
+  })
+
+  try {
+    await page.goto(workspacePath)
+    const preview = page.getByRole('region', { name: 'My Tasks' })
+    await expect(preview.getByRole('alert')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Projects' })).toBeVisible()
+    await preview.getByRole('button', { name: 'Try again' }).click()
+    await expect(preview.getByRole('link', { name: /Original workspace task/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Design workspace' }).click()
+    await page.getByRole('menuitem', { name: 'Other workspace' }).click()
+    await expect(page).toHaveURL('/w/' + otherId)
+    await expect(preview.getByRole('status')).toHaveText('Loading your tasks…')
+    await expect(preview.getByText('Original workspace task')).toHaveCount(0)
+    finishLoading()
+    await expect(preview.getByRole('heading', { name: 'No open assignments' })).toBeVisible()
+  } finally {
+    finishLoading()
+  }
+})
+
+test('shared dialogs respect reduced motion and keyboard search remains instant', async ({ page }) => {
+  await stubWorkspace(page)
+  await page.goto(workspacePath)
+  const create = page.getByRole('button', { name: 'New project', exact: true })
+  await create.click()
+  const dialog = page.getByRole('dialog', { name: 'New project' })
+  await expect(dialog).toHaveCSS('animation-name', 'planee-surface-in')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await create.click()
+  await expect(dialog).toHaveCSS('animation-name', 'planee-fade-in')
+  await expect(dialog).toHaveCSS('animation-duration', '0.08s')
+  await page.keyboard.press('Escape')
+  await expect(create).toBeFocused()
+  await page.keyboard.press('Control+k')
+  const search = page.getByRole('dialog', { name: 'Search tasks' })
+  await expect(search).toHaveCSS('animation-name', 'none')
+  await expect(search.getByRole('searchbox')).toBeFocused()
+})
+
 test('Persian title sorting works from the keyboard at narrow widths', async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: 'planee_locale', value: 'fa', url: baseURL! }])
   await page.setViewportSize({ width: 390, height: 844 })

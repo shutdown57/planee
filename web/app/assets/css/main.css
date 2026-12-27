@@ -1,7 +1,10 @@
-/* Hallmark · v2.0.0 · theme: Glassmorphism (by request) · genre: modern-minimal · shape: app screen · signature: Kanban task lanes · redesign: full */
-/* Hallmark critique · Frost belongs on navigation. Solid work surfaces and visible status labels keep tasks readable. */
-/* Hallmark · answered F18 · Sign-in labels use one line and sit beside full-size input controls. */
-/* Hallmark · finish-review: in-thread · mobile filter spacing, card density and Gantt overflow resolved */
+/* Hallmark · v2.0.0 · theme: Planee (locked) · genre: modern-minimal · shape: app screen · signature: assigned work beside workspace activity, leading to Kanban lanes · redesign: full */
+/* Hallmark critique · The workspace home now makes assigned work and activity equally visible. Frost frames navigation and the work surfaces stay opaque. */
+/* Hallmark · dropped @change="changeCreation, @change="toggleGrant · shadcn-vue Checkbox calls the same update handlers with a checked value. */
+/* Hallmark · dropped @close="closeDrawer()" · the assigned task sheet now runs the same cleanup after its exit animation. */
+/* Hallmark · waive 49b · tutorial body link at 320px · Help keeps the full link label readable when it wraps with the surrounding prose. */
+/* Hallmark · answered F18 · Breadcrumbs and badges carry text. Radio indicators sit inside full-height clickable labels. */
+/* Hallmark · finish-review: subagent · added visible activity navigation and shorter Help search hints. */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./tokens.css";
@@ -80,6 +83,7 @@ h1, h2, h3, h4 { min-width: 0; overflow-wrap: break-word; }
   .topbar :is([data-sidebar="trigger"], .topbar-icon) { min-inline-size: 2.75rem; }
   .topbar-title { @apply min-w-0 flex-1 truncate text-sm font-medium; }
   .topbar-help-label { @apply sr-only sm:not-sr-only; }
+  .topbar [aria-current="page"] { @apply bg-accent text-accent-foreground; }
   .page-actions { @apply flex flex-wrap items-center gap-2 sm:gap-3; }
   .page-actions :is([data-slot="button"], [data-slot="dialog-trigger"]),
   .primary-action { min-block-size: 2.75rem; }
@@ -126,8 +130,26 @@ h1, h2, h3, h4 { min-width: 0; overflow-wrap: break-word; }
   .page-heading { @apply mb-4 flex flex-wrap items-start justify-between gap-3 sm:mb-5; }
   .page-title { @apply min-w-0 break-words text-[1.75rem] leading-tight font-semibold tracking-tight sm:text-[2rem]; text-wrap: balance; }
   .page-subtitle { @apply mt-2 max-w-2xl text-sm text-muted-foreground; }
+  .dashboard { container: dashboard / inline-size; }
+  .dashboard-overview {
+    @apply grid gap-4;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel-title {
+    @apply min-w-0 break-words text-base font-semibold;
+    overflow-wrap: break-word;
+  }
+  .panel-description { @apply mt-1 text-sm text-muted-foreground; }
+  .dashboard-row {
+    @apply min-h-12 rounded-none sm:px-5;
+  }
+  .dashboard-row:focus-visible { outline-offset: -3px; }
+  @container dashboard (min-width: 49rem) {
+    .dashboard-overview {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+  }
   .feature-icon { @apply grid size-10 place-items-center rounded-lg bg-accent text-primary; }
-  .notification-dot { @apply absolute end-1 top-1 size-2 rounded-full border border-card bg-destructive; }
   .board-grid {
     @apply grid min-w-0 gap-3 overflow-x-auto;
     grid-template-columns: repeat(4, minmax(min(100%, 14rem), 1fr));
@@ -174,6 +196,22 @@ h1, h2, h3, h4 { min-width: 0; overflow-wrap: break-word; }
   .chat-message { @apply flex flex-col items-start gap-1; }
   .chat-message.mine { @apply items-end; }
   .auth-background { background: radial-gradient(ellipse at 50% 10%, var(--canvas-tint) 0%, var(--background) 67%); }
+}
+
+.dashboard-panel {
+  @apply min-w-0 gap-0 overflow-hidden py-0 shadow-none;
+}
+
+.dashboard-panel-heading {
+  @apply flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4 py-4 sm:px-5;
+}
+
+.dashboard-panel-heading > div {
+  flex: 1 1 12rem;
+}
+
+.project-filterbar [data-slot="select-trigger"] {
+  min-block-size: 2.75rem;
 }
 
 .gantt-view:has(.gantt-details--open) .gantt-empty { flex: none; }
@@ -232,8 +270,97 @@ h1, h2, h3, h4 { min-width: 0; overflow-wrap: break-word; }
   [data-slot="sidebar-menu-button"] { min-block-size: 2.75rem; }
 }
 
+.workspace-canvas [data-slot="button"]:not([role="tab"]),
+.help-canvas [data-slot="button"],
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"]) [data-slot="button"] {
+  transition: transform var(--motion-feedback) var(--motion-ease-out);
+}
+
+:is(.workspace-canvas, .help-canvas, [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"])
+  [data-slot="button"]:not([role="tab"], :disabled, [aria-disabled="true"], :focus-visible):active {
+  transform: scale(.98);
+  transition-duration: 0s;
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  --motion-in: 180ms;
+  --motion-out: 120ms;
+}
+
+:is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"]) {
+  --motion-in: var(--motion-disclosure);
+  --motion-out: var(--motion-feedback);
+}
+
+[data-slot="select-content"] { transform-origin: var(--reka-select-content-transform-origin, center); }
+[data-slot="tooltip-content"] {
+  --motion-in: 125ms;
+  --motion-out: 80ms;
+  transform-origin: var(--reka-tooltip-content-transform-origin, center);
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="tooltip-content"]):is([data-state="open"], [data-state="instant-open"], [data-state="delayed-open"]):not([data-instant]) {
+  animation: planee-surface-in var(--motion-in) var(--motion-ease-out) both;
+}
+
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="tooltip-content"])[data-state="closed"]:not([data-instant]) {
+  animation: planee-surface-out var(--motion-out) var(--motion-ease-out) both;
+}
+
+[data-slot="sheet-content"][data-side="left"] { --sheet-from: translateX(-16px); }
+[data-slot="sheet-content"][data-side="right"] { --sheet-from: translateX(16px); }
+[data-slot="sheet-content"][data-side="top"] { --sheet-from: translateY(-16px); }
+[data-slot="sheet-content"][data-side="bottom"] { --sheet-from: translateY(16px); }
+[data-slot="sheet-content"][data-state="open"] { animation: planee-sheet-in 220ms var(--motion-ease-sheet) both; }
+[data-slot="sheet-content"][data-state="closed"] { animation: planee-sheet-out 160ms var(--motion-ease-sheet) both; }
+
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"]:not([data-instant]) {
+  animation: planee-fade-in 180ms var(--motion-ease-out) both;
+}
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="closed"]:not([data-instant]) {
+  animation: planee-fade-out 120ms var(--motion-ease-out) both;
+}
+
+@keyframes planee-surface-in {
+  from { opacity: 0; transform: scale(.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes planee-surface-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.98); }
+}
+@keyframes planee-sheet-in {
+  from { opacity: 0; transform: var(--sheet-from); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes planee-sheet-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: var(--sheet-from); }
+}
+@keyframes planee-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes planee-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  [data-slot="button"]:active { transform: none !important; }
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"],
+      [data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"],
+      [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"],
+      [data-slot="tooltip-content"], [data-motion="fade"]):not([data-instant]) {
+    animation-duration: var(--motion-reduced) !important;
+  }
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"],
+      [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"],
+      [data-slot="tooltip-content"]):not([data-instant]) {
+    animation-name: planee-fade-in !important;
+  }
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"],
+      [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"],
+      [data-slot="tooltip-content"])[data-state="closed"]:not([data-instant]) {
+    animation-name: planee-fade-out !important;
+  }
 }
 
 .gantt-panel .planee-gantt-todo { --gantt-status: var(--status-todo); }

@@ -3,6 +3,7 @@ import { ArrowUp, MessageSquare, RotateCcw } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Card } from '~/components/ui/card'
 import { Bubble, BubbleContent } from '~/components/ui/bubble'
+import { Skeleton } from '~/components/ui/skeleton'
 import { Textarea } from '~/components/ui/textarea'
 import { type Message } from '~/lib/types'
 
@@ -183,18 +184,25 @@ onBeforeUnmount(() => {
 
 <template>
   <Card as="section" class="chat-thread gap-0 py-0 shadow-none" :aria-label="$t('ui.chatLabel', { name: isolate(title) })">
-    <header class="flex items-center justify-between gap-2 border-b px-4 py-3">
-      <h2 class="min-w-0 truncate text-sm font-semibold"><bdi>{{ title }}</bdi></h2>
+    <header class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3.5">
+      <h2 class="min-w-0 flex-[1_1_12rem] text-sm font-semibold [overflow-wrap:anywhere]"><bdi>{{ title }}</bdi></h2>
       <span v-if="connection === 'offline'" class="text-xs text-muted-foreground" role="status">{{ $t('ui.reconnecting') }}</span>
       <span v-else-if="connection === 'connecting' && !initial" class="text-xs text-muted-foreground" role="status">{{ $t('ui.connecting') }}</span>
     </header>
     <div ref="messageList" class="chat-messages">
-      <p v-if="initial" class="text-sm text-muted-foreground" role="status">{{ $t('ui.loadingMessages') }}</p>
+      <div v-if="initial" class="space-y-3 text-sm text-muted-foreground" role="status">
+        <p>{{ $t('ui.loadingMessages') }}</p>
+        <Skeleton aria-hidden="true" class="h-8 w-2/5 motion-reduce:animate-none" />
+        <Skeleton aria-hidden="true" class="ms-auto h-8 w-1/3 motion-reduce:animate-none" />
+      </div>
       <Button v-if="historyMore" variant="ghost" size="sm" class="mb-2 self-center" @click="older">{{ $t('ui.loadEarlierMessages') }}</Button>
       <EmptyState v-if="!initial && !messages.length && !error" class="m-auto border-0" :title="$t('ui.noMessagesYet')"><template #icon><MessageSquare /></template></EmptyState>
       <div class="space-y-3" role="log" :aria-label="$t('ui.messages')">
         <article v-for="message in messages" :key="message.sequence" class="chat-message" :class="{ mine:message.sender_id === user?.id }">
-          <p class="text-xs text-muted-foreground">{{ message.sender_id === user?.id ? $t('ui.you') : isolate(message.sender_name) }} · {{ timestampLabel(message.created_at) }}</p>
+          <p class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            <bdi class="font-medium [overflow-wrap:anywhere]">{{ message.sender_id === user?.id ? $t('ui.you') : message.sender_name }}</bdi>
+            <time :datetime="message.created_at" class="tabular-nums">{{ timestampLabel(message.created_at) }}</time>
+          </p>
           <Bubble :variant="message.sender_id === user?.id ? 'secondary' : 'muted'" class="max-w-[85%]"><BubbleContent dir="auto" class="whitespace-pre-wrap [overflow-wrap:anywhere]"><bdi>{{ message.body }}</bdi></BubbleContent></Bubble>
         </article>
         <article v-for="item in pending" :key="item.id" class="chat-message mine">
@@ -204,7 +212,7 @@ onBeforeUnmount(() => {
         </article>
       </div>
     </div>
-    <FeedbackAlert v-if="error" class="px-4 pb-2">{{ $t(error, $t('errors.generic')) }} <Button v-if="connection === 'connecting' && !initial" variant="link" size="sm" @click="error = ''; initialLoad()">{{ $t('ui.retry') }}</Button></FeedbackAlert>
+    <FeedbackAlert v-if="error" class="m-3 w-auto">{{ $t(error, $t('errors.generic')) }} <Button v-if="connection === 'connecting' && !initial" variant="link" size="sm" @click="error = ''; initialLoad()">{{ $t('ui.retry') }}</Button></FeedbackAlert>
     <form v-if="!readonly && connection !== 'revoked'" class="flex items-end gap-2 border-t p-3" @submit.prevent="submit">
       <Textarea dir="auto" ref="composer" v-model="draft" :aria-label="$t('ui.message')" :placeholder="$t('ui.writeAMessage')" rows="2" maxlength="4000" class="min-h-11 min-w-0 flex-1 resize-none" @keydown.ctrl.enter.prevent="submit" @keydown.meta.enter.prevent="submit" />
       <Button type="submit" size="icon" class="size-11" :aria-label="$t('ui.sendMessage')" :disabled="!draft.trim()"><ArrowUp :size="17" aria-hidden="true" /></Button>

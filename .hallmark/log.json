@@ -4,6 +4,32 @@
   "depth": "full",
   "scope": "app",
   "shape": "app screen",
+  "theme": "Planee (locked)",
+  "genre": "modern-minimal",
+  "signature": "Assigned work and workspace activity above the project directory",
+  "nav": "Workspace sidebar, project view tabs, and bilingual Help navigation",
+  "imagery": "Planee screens populated with synthetic workspace fixtures for the visual comparison",
+  "sections": [
+   "Workspace home",
+   "Project views and task sheets",
+   "My Tasks",
+   "Notifications",
+   "Messages",
+   "Workspace settings and agents",
+   "Account settings",
+   "Help and tutorials"
+  ],
+  "waived": [
+   "49b — tutorial body links can wrap on narrow screens"
+  ],
+  "prompt": "Full redesign of signed-in Planee and bilingual Help using shadcn-vue and state-driven motion",
+  "date": "2026-12-27"
+ },
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
   "theme": "Glassmorphism",
   "signature": "Kanban task lanes",
   "nav": "Frosted workspace top bar and sidebar",

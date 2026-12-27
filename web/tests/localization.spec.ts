@@ -153,7 +153,8 @@ test('Persian project settings and scheduling round-trip through the real API', 
   const leadResponse = await leadUpdate
   expect(leadResponse.status()).toBe(200)
   expect(leadResponse.request().headers()['if-match']).toMatch(/^"[1-9]\d*"$/)
-  await expect(page.getByText('Project lead · مدیر آزمایشی')).toBeVisible()
+  const projectLead = page.locator('dl').filter({ has: page.getByText('Project lead', { exact: true }) })
+  await expect(projectLead.locator('dd')).toHaveText('مدیر آزمایشی')
 
   const milestone = await page.request.post(projectAPI + '/milestones', {
     headers: { Origin: new URL(page.url()).origin },

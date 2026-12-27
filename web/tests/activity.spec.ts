@@ -59,6 +59,12 @@ test('the workspace heatmap fills every date, exposes keyboard details and clear
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await expect(today).toBeInViewport()
   expect((await new AxeBuilder({ page }).include('[aria-labelledby="' + await card.getAttribute('aria-labelledby') + '"]').withTags(['wcag2a', 'wcag2aa']).analyze()).violations).toEqual([])
+  const later = card.getByRole('button', { name: 'Later dates' })
+  await expect(later).toBeDisabled()
+  await card.getByRole('button', { name: 'Earlier dates' }).click()
+  await expect(later).toBeEnabled()
+  await later.click()
+  await expect(later).toBeDisabled()
 
   // Switch in the application so the reused page must replace its prior data.
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -102,6 +108,12 @@ test('an explicit calendar survives reload and language changes, including leap 
   await expect(grid.locator('[data-date="2025-03-14"]')).toBeFocused()
   await page.setViewportSize({ width: 375, height: 800 })
   await expect(today).toBeInViewport()
+  const chart = page.getByRole('region', { name: 'فعالیت فضای کاری' })
+  const later = chart.getByRole('button', { name: 'تاریخ‌های جدیدتر' })
+  await chart.getByRole('button', { name: 'تاریخ‌های قدیمی‌تر' }).click()
+  await expect(later).toBeEnabled()
+  await later.click()
+  await expect(later).toBeDisabled()
 })
 
 test('activity refresh times out, keeps verified counts, and ignores a late response after switching workspaces', async ({ page }) => {

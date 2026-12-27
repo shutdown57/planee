@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Card, CardContent, CardHeader } from '~/components/ui/card'
+import { CalendarDays, Languages, Monitor } from '@lucide/vue'
 import { Label } from '~/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group'
 
@@ -28,7 +29,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
 </script>
 
 <template>
-  <div class="page-content">
+  <div class="page-content max-w-5xl">
     <div class="page-heading">
       <div>
         <h1 id="settings-heading" ref="heading" tabindex="-1" class="page-title w-fit min-w-0 break-words">{{ $t('account.settings') }}</h1>
@@ -36,40 +37,42 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
       </div>
       <ContextHelp topic="account" section="settings" />
     </div>
-    <div class="grid max-w-2xl gap-4">
-      <Card>
-        <CardHeader class="gap-1.5">
-          <h2 id="appearance-label" class="min-w-0 break-words font-semibold">{{ $t('account.appearance') }}</h2>
-          <p id="appearance-description" class="text-sm text-muted-foreground">{{ $t('account.appearanceDescription') }}</p>
+    <div class="preferences-list space-y-4">
+      <Card as="section" class="preference-section">
+        <CardHeader class="gap-2 px-0">
+          <h2 id="appearance-label" class="preference-heading"><Monitor :size="18" aria-hidden="true" /> {{ $t('account.appearance') }}</h2>
+          <p id="appearance-description" class="max-w-prose text-sm text-muted-foreground">{{ $t('account.appearanceDescription') }}</p>
         </CardHeader>
-        <CardContent>
+        <CardContent class="px-0">
           <RadioGroup
             :model-value="colorMode.preference"
             aria-labelledby="appearance-label"
             aria-describedby="appearance-description"
+            class="gap-2"
             @update:model-value="setTheme"
           >
-            <div v-for="theme in themes" :key="theme.value" class="flex min-h-9 items-center gap-2.5">
-              <RadioGroupItem :id="`theme-${theme.value}`" :aria-labelledby="`theme-${theme.value}-label`" :value="theme.value" />
-              <Label :id="`theme-${theme.value}-label`" :for="`theme-${theme.value}`">{{ $t(theme.label) }}</Label>
+            <div v-for="theme in themes" :key="theme.value" class="preference-option">
+              <RadioGroupItem :id="`theme-${theme.value}`" :aria-labelledby="`theme-${theme.value}-label`" :value="theme.value" class="relative z-10" />
+              <Label :id="`theme-${theme.value}-label`" :for="`theme-${theme.value}`" class="preference-label">{{ $t(theme.label) }}</Label>
             </div>
           </RadioGroup>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <h2 id="language-label" class="font-semibold">{{ $t('ui.language') }}</h2>
+      <Card as="section" class="preference-section">
+        <CardHeader class="px-0">
+          <h2 id="language-label" class="preference-heading"><Languages :size="18" aria-hidden="true" /> {{ $t('ui.language') }}</h2>
         </CardHeader>
-        <CardContent>
+        <CardContent class="px-0">
           <RadioGroup
             :model-value="locale"
             :aria-busy="changing"
             aria-labelledby="language-label"
+            class="gap-2"
             @update:model-value="change"
           >
-            <div v-for="item in locales" :key="item.code" class="flex min-h-9 items-center gap-2.5">
-              <RadioGroupItem :id="`language-${item.code}`" :aria-labelledby="`language-${item.code}-label`" :value="item.code" />
-              <Label :id="`language-${item.code}-label`" :for="`language-${item.code}`" :lang="item.language" :dir="item.dir">{{ item.name }}</Label>
+            <div v-for="item in locales" :key="item.code" class="preference-option">
+              <RadioGroupItem :id="`language-${item.code}`" :aria-labelledby="`language-${item.code}-label`" :value="item.code" class="relative z-10" />
+              <Label :id="`language-${item.code}-label`" :for="`language-${item.code}`" :lang="item.language" :dir="item.dir" class="preference-label">{{ item.name }}</Label>
             </div>
           </RadioGroup>
           <p v-if="changing" class="mt-3 text-sm text-muted-foreground" role="status">{{ $t('account.changingLanguage') }}</p>
@@ -78,15 +81,15 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
           </Alert>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <h2 id="calendar-label" class="font-semibold">{{ $t('account.calendar') }}</h2>
+      <Card as="section" class="preference-section">
+        <CardHeader class="px-0">
+          <h2 id="calendar-label" class="preference-heading"><CalendarDays :size="18" aria-hidden="true" /> {{ $t('account.calendar') }}</h2>
         </CardHeader>
-        <CardContent>
-          <RadioGroup :model-value="preference" aria-labelledby="calendar-label" @update:model-value="setCalendar">
-            <div v-for="item in calendars" :key="item.value" class="flex min-h-9 items-center gap-2.5">
-              <RadioGroupItem :id="`calendar-${item.value}`" :aria-labelledby="`calendar-${item.value}-label`" :value="item.value" />
-              <Label :id="`calendar-${item.value}-label`" :for="`calendar-${item.value}`">{{ $t(item.label) }}</Label>
+        <CardContent class="px-0">
+          <RadioGroup :model-value="preference" aria-labelledby="calendar-label" class="gap-2" @update:model-value="setCalendar">
+            <div v-for="item in calendars" :key="item.value" class="preference-option">
+              <RadioGroupItem :id="`calendar-${item.value}`" :aria-labelledby="`calendar-${item.value}-label`" :value="item.value" class="relative z-10" />
+              <Label :id="`calendar-${item.value}-label`" :for="`calendar-${item.value}`" class="preference-label">{{ $t(item.label) }}</Label>
             </div>
           </RadioGroup>
         </CardContent>
@@ -97,4 +100,38 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
 
 <style scoped>
 h1, h2 { overflow-wrap: anywhere; text-wrap: balance; }
+.preferences-list { container-type: inline-size; }
+.preference-section {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  box-shadow: none;
+}
+.preference-heading {
+  display: flex;
+  gap: .625rem;
+  align-items: center;
+  font-weight: 600;
+}
+.preference-heading :deep(svg) { flex-shrink: 0; color: var(--primary); }
+.preference-option {
+  position: relative;
+  display: flex;
+  min-block-size: 2.75rem;
+  padding-inline: .75rem;
+  gap: .625rem;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.preference-option:has([data-state="checked"]) {
+  background: var(--accent);
+  border-color: var(--primary);
+  color: var(--accent-foreground);
+}
+.preference-label { min-inline-size: 0; overflow-wrap: anywhere; cursor: pointer; }
+.preference-label::after { position: absolute; inset: 0; content: ""; }
+@container (min-width: 36rem) {
+  .preference-section { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
+}
 </style>

@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { Field, FieldLabel, FieldError } from '~/components/ui/field'
-import { ArrowUpRight, FolderKanban, Plus } from '@lucide/vue'
+import { FolderKanban, Plus } from '@lucide/vue'
+import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
-import { Card, CardContent } from '~/components/ui/card'
+import { Card, CardHeader } from '~/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '~/components/ui/dialog'
 import { Input } from '~/components/ui/input'
+import { Item } from '~/components/ui/item'
+import { Skeleton } from '~/components/ui/skeleton'
 import { Textarea } from '~/components/ui/textarea'
 import { projectPath, type Project } from '~/lib/types'
 
@@ -22,15 +25,20 @@ const description = ref('')
 const busy = ref(false)
 const canCreate = computed(() => workspace.value?.id === wid.value && ['owner','admin'].includes(workspace.value.role || ''))
 
-watch([wid, attempt], async ([id], _, onCleanup) => {
+watch([wid, () => user.value?.id, attempt, projectVersion], async ([id, userId], previous, onCleanup) => {
   const abort = new AbortController()
   onCleanup(() => abort.abort())
+  if (id !== previous?.[0] || userId !== previous?.[1]) projects.value = []
   loading.value = true
   error.value = ''
-  try { projects.value = await api<Project[]>(`/workspaces/${id}/projects`, { signal: abort.signal }) }
+  if (!userId) return
+  try {
+    const result = await api<Project[]>(`/workspaces/${id}/projects`, { signal: abort.signal })
+    if (!abort.signal.aborted) projects.value = result
+  }
   catch (e) { if (!abort.signal.aborted) error.value = errorKey(e) }
   finally { if (!abort.signal.aborted) loading.value = false }
-}, { immediate: true })
+}, { immediate: true, flush: 'sync' })
 
 async function create() {
   createError.value = ''
@@ -46,9 +54,9 @@ async function create() {
 </script>
 
 <template>
-  <div class="page-content">
+  <div class="page-content dashboard">
     <div class="page-heading">
-      <div><h1 class="page-title">{{ $t('ui.projects') }}</h1><p class="page-subtitle"><i18n-t scope="global" keypath="ui.projectsIn"><template #workspace><bdi>{{ workspace?.name || $t('ui.yourWorkspace') }}</bdi></template></i18n-t></p></div>
+      <h1 class="page-title"><bdi>{{ workspace?.name || $t('ui.yourWorkspace') }}</bdi></h1>
       <div class="page-actions">
         <ContextHelp topic="projects" section="workspace" />
         <Button v-if="user?.platform_admin && !canCreate" variant="outline" as-child><NuxtLink :to="'/w/' + wid + '/people'">{{ $t('ui.manageWorkspace') }}</NuxtLink></Button>
@@ -65,21 +73,41 @@ async function create() {
         </Dialog>
       </div>
     </div>
-    <WorkspaceActivity v-if="user" :workspace-id="wid" :user-id="user.id" />
-    <p v-if="loading" role="status" class="loading-panel">{{ $t('ui.loadingProjects') }}</p>
-    <LoadFailure v-else-if="error" :error="error" @retry="attempt++" />
-    <EmptyState v-else-if="!projects.length" :title="$t('ui.noProjectsYet')" :description="$t(canCreate ? 'ui.createAProjectToStartOrganizingWork' : 'ui.acceptAProjectInvitationToSeeItHere')"><template #icon><FolderKanban /></template></EmptyState>
-    <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      <NuxtLink v-for="project in projects" :key="project.id" :to="projectPath(wid, project.id)" class="group block rounded-xl">
-        <Card class="h-full py-0 transition-colors group-hover:border-primary/50">
-          <CardContent class="p-5">
-            <div class="mb-4 flex items-center justify-between text-muted-foreground"><span class="feature-icon"><FolderKanban :size="19" aria-hidden="true" /></span><ArrowUpRight class="rtl:-scale-x-100" :size="17" aria-hidden="true" /></div>
-            <h2 class="font-semibold"><bdi>{{ project.name }}</bdi></h2>
-            <p v-if="project.description" class="mt-1 line-clamp-2 text-sm text-muted-foreground"><bdi>{{ project.description }}</bdi></p>
-            <p v-if="project.archived" class="mt-2 text-xs text-muted-foreground">{{ $t('ui.archived') }}</p>
-          </CardContent>
-        </Card>
-      </NuxtLink>
+    <div v-if="user && workspace" class="dashboard-overview mb-4">
+      <WorkspaceTaskPreview :workspace-id="wid" :user-id="user.id" />
+      <WorkspaceActivity :workspace-id="wid" :user-id="user.id" />
     </div>
+    <Card as="section" class="dashboard-panel" aria-labelledby="project-directory-heading">
+      <CardHeader class="dashboard-panel-heading">
+        <div class="min-w-0">
+          <h2 id="project-directory-heading" class="panel-title">{{ $t('ui.projects') }}</h2>
+          <i18n-t scope="global" keypath="ui.projectsIn" tag="p" class="panel-description">
+            <template #workspace><bdi>{{ workspace?.name || $t('ui.yourWorkspace') }}</bdi></template>
+          </i18n-t>
+        </div>
+      </CardHeader>
+      <div v-if="loading" role="status" class="space-y-3 px-4 pb-4 sm:px-5">
+        <span class="sr-only">{{ $t('ui.loadingProjects') }}</span>
+        <Skeleton v-for="row in 3" :key="row" class="h-11 w-full animate-none" aria-hidden="true" />
+      </div>
+      <div v-else-if="error" class="px-4 pb-4 sm:px-5"><LoadFailure :error="error" @retry="attempt++" /></div>
+      <div v-else-if="!projects.length" class="px-4 pb-4 sm:px-5">
+        <EmptyState :title="$t('ui.noProjectsYet')" :description="$t(canCreate ? 'ui.createAProjectToStartOrganizingWork' : 'ui.acceptAProjectInvitationToSeeItHere')"><template #icon><FolderKanban /></template></EmptyState>
+      </div>
+      <ul v-else class="divide-y border-t">
+        <li v-for="project in projects" :key="project.id">
+          <Item as-child class="dashboard-row">
+            <NuxtLink :to="projectPath(wid, project.id)">
+              <FolderKanban :size="18" class="shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div class="min-w-0 flex-1">
+                <span class="block font-medium [overflow-wrap:anywhere]"><bdi>{{ project.name }}</bdi></span>
+                <span v-if="project.description" class="block text-xs text-muted-foreground [overflow-wrap:anywhere]"><bdi>{{ project.description }}</bdi></span>
+              </div>
+              <Badge v-if="project.archived" variant="secondary" class="whitespace-normal">{{ $t('ui.archived') }}</Badge>
+            </NuxtLink>
+          </Item>
+        </li>
+      </ul>
+    </Card>
   </div>
 </template>

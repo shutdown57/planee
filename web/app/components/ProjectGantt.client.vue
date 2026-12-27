@@ -244,7 +244,7 @@ async function write(path: string, method: string, body?: unknown) {
 
 <template>
   <div class="gantt-view">
-    <div class="flex shrink-0 flex-wrap items-center gap-2">
+    <div class="gantt-controls flex shrink-0 flex-wrap items-center gap-2">
       <Select v-model="unit"><SelectTrigger :aria-label="$t('ui.timelineScale')" class="w-24 sm:w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="day">{{ $t('ui.days') }}</SelectItem><SelectItem value="week">{{ $t('ui.weeks') }}</SelectItem><SelectItem value="month">{{ $t('ui.months') }}</SelectItem></SelectContent></Select>
       <template v-if="!readonly">
         <Button variant="outline" size="sm" @click="editMilestone()"><MilestoneIcon :size="15" aria-hidden="true" /> {{ $t('ui.milestone') }}</Button>
@@ -271,13 +271,13 @@ async function write(path: string, method: string, body?: unknown) {
         <h3 class="gantt-detail-title">
           <span>{{ $t('ui.taskDates') }}</span>
           <Button variant="ghost" type="button" class="gantt-detail-toggle h-auto min-h-11 w-full justify-between whitespace-normal px-3 text-start" :aria-expanded="openDetails === 'dates'" :aria-controls="taskDatesId" @click="toggleDetails('dates')">
-            {{ $t('ui.taskDates') }} <ChevronDown :size="16" aria-hidden="true" />
+            {{ $t('ui.taskDates') }} <ChevronDown class="gantt-disclosure-icon" :size="16" aria-hidden="true" />
           </Button>
         </h3>
         <div :id="taskDatesId" class="gantt-detail-body project-scroll" role="group" tabindex="0" :aria-label="$t('ui.taskDates')">
           <p v-if="!active.length" class="text-sm text-muted-foreground">{{ $t('ui.noTasksToSchedule') }}</p>
-          <ul v-else class="space-y-1">
-            <li v-for="task in [...unscheduled, ...dated]" :key="task.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+          <ul v-else class="divide-y">
+            <li v-for="task in [...unscheduled, ...dated]" :key="task.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-sm">
               <Button variant="link" type="button" class="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-start" @click="emit('edit', task.id)"><bdi class="min-w-0 [overflow-wrap:anywhere]">{{ task.title }}</bdi></Button>
               <span class="text-xs text-muted-foreground">{{ task.start_date && task.finish_date ? $t('ui.dateRange', { start: dateLabel(task.start_date), finish: dateLabel(task.finish_date) }) : task.finish_date ? $t('ui.due', { date: dateLabel(task.finish_date) }) : $t('ui.unscheduled') }}</span>
             </li>
@@ -288,17 +288,17 @@ async function write(path: string, method: string, body?: unknown) {
         <h3 class="gantt-detail-title">
           <span>{{ $t('ui.dependenciesAndMilestones') }}</span>
           <Button variant="ghost" type="button" class="gantt-detail-toggle h-auto min-h-11 w-full justify-between whitespace-normal px-3 text-start" :aria-expanded="openDetails === 'links'" :aria-controls="scheduleDetailsId" @click="toggleDetails('links')">
-            {{ $t('ui.dependenciesAndMilestones') }} <ChevronDown :size="16" aria-hidden="true" />
+            {{ $t('ui.dependenciesAndMilestones') }} <ChevronDown class="gantt-disclosure-icon" :size="16" aria-hidden="true" />
           </Button>
         </h3>
         <div :id="scheduleDetailsId" class="gantt-detail-body project-scroll" role="group" tabindex="0" :aria-label="$t('ui.dependenciesAndMilestones')">
           <p v-if="!links.length && !milestones.length" class="text-sm text-muted-foreground">{{ $t('ui.noDependenciesOrMilestonesYet') }}</p>
-          <ul class="space-y-2">
-            <li v-for="link in links" :key="link.predecessor_id + link.successor_id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+          <ul class="divide-y">
+            <li v-for="link in links" :key="link.predecessor_id + link.successor_id" class="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-sm">
               <span class="flex min-w-0 flex-wrap items-center gap-1 [overflow-wrap:anywhere]"><bdi>{{ byId.get(link.predecessor_id)?.title }}</bdi><span aria-hidden="true" class="rtl:-scale-x-100">→</span><bdi>{{ byId.get(link.successor_id)?.title }}</bdi></span>
               <Button v-if="!readonly" variant="ghost" size="icon-sm" :aria-label="$t('ui.removeDependency', { name: isolate(byId.get(link.successor_id)?.title || '') })" @click="write('/dependencies/' + link.predecessor_id + '/' + link.successor_id, 'DELETE')"><X :size="14" aria-hidden="true" /></Button>
             </li>
-            <li v-for="item in milestones" :key="item.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+            <li v-for="item in milestones" :key="item.id" class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-sm">
               <Button variant="link" v-if="!readonly" type="button" class="h-auto min-w-0 max-w-full justify-start whitespace-normal p-0 text-start underline [overflow-wrap:anywhere]" @click="editMilestone(item)"><bdi>{{ item.title }}</bdi></Button><span v-else><bdi>{{ item.title }}</bdi></span><span class="text-xs text-muted-foreground">{{ dateLabel(item.date) }}</span>
             </li>
           </ul>
@@ -321,3 +321,25 @@ async function write(path: string, method: string, body?: unknown) {
     </DialogContent></Dialog>
   </div>
 </template>
+
+<style scoped>
+.gantt-controls { padding-block: .25rem; }
+.gantt-detail-title { min-width: 0; overflow-wrap: anywhere; }
+.gantt-disclosure-icon { transition: transform var(--motion-disclosure, 150ms) var(--motion-ease-out, ease-out); }
+
+@container project (width < 48rem) {
+  .gantt-detail-card--open .gantt-detail-body {
+    animation: gantt-disclose 160ms var(--motion-ease-out, ease-out);
+  }
+}
+
+@keyframes gantt-disclose {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gantt-disclosure-icon { transition: none; }
+  .gantt-detail-card--open .gantt-detail-body { animation-duration: 80ms; }
+}
+</style>

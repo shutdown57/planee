@@ -9,6 +9,7 @@ import type { SessionUser } from '~/lib/types'
 defineProps<{ user: SessionUser }>()
 const { isMobile, setOpenMobile } = useSidebar()
 const { localeProperties } = useI18n()
+const route = useRoute()
 const { loadSession } = usePlanee()
 const busy = ref(false)
 const error = ref('')
@@ -34,7 +35,7 @@ async function logout() {
     <SidebarMenuItem>
       <DropdownMenu :modal="false">
         <DropdownMenuTrigger as-child>
-          <SidebarMenuButton size="lg" type="button" :aria-description="$t('account.menu')">
+          <SidebarMenuButton size="lg" type="button" :is-active="route.path === '/settings'" :aria-description="$t('account.menu')">
             <Avatar class="size-8 rounded-md" aria-hidden="true">
               <AvatarFallback class="rounded-md bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground">{{ user.name.slice(0, 2).toUpperCase() }}</AvatarFallback>
             </Avatar>
@@ -53,7 +54,7 @@ async function logout() {
           class="min-w-44"
         >
           <DropdownMenuItem as-child @select="setOpenMobile(false)">
-            <NuxtLink to="/settings"><Settings aria-hidden="true" />{{ $t('account.settings') }}</NuxtLink>
+            <NuxtLink to="/settings" :aria-current="route.path === '/settings' ? 'page' : undefined"><Settings aria-hidden="true" />{{ $t('account.settings') }}</NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem :disabled="busy" @select="logout"><LogOut class="rtl:-scale-x-100" aria-hidden="true" />{{ $t('ui.signOut') }}</DropdownMenuItem>

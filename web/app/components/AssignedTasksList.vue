@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { CheckSquare } from '@lucide/vue'
+import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Card } from '~/components/ui/card'
+import { Skeleton } from '~/components/ui/skeleton'
 import { sortTasks, type TaskSort } from '~/lib/taskSort'
-import { projectPath, stages, todayCalendarDate, type AssignedTask, type Person, type Project } from '~/lib/types'
+import { projectPath, todayCalendarDate, type AssignedTask, type Person, type Project } from '~/lib/types'
 
 const props = defineProps<{ workspaceId?: string }>()
 const { user, workspaces, loadWorkspaces } = usePlanee()
@@ -17,6 +19,7 @@ const revision = ref(0)
 const today = ref(todayCalendarDate())
 const heading = ref<HTMLElement>()
 const opening = ref(false)
+const closing = ref(false)
 const drawerFailure = ref('')
 const drawer = shallowRef<{ task: AssignedTask; project: Project; people: Person[]; base: string }>()
 let pendingDrawer: AbortController | undefined
@@ -38,9 +41,16 @@ function closeDrawer(restoreFocus = true) {
   openingTaskId = undefined
   drawer.value = undefined
   opening.value = false
+  closing.value = false
   const opener = trigger
   trigger = undefined
   if (restoreFocus && opener) void nextTick(() => (opener.isConnected ? opener : heading.value)?.focus())
+}
+
+function restoreDrawerFocus(event: Event) {
+  if (!closing.value) return
+  event.preventDefault()
+  closeDrawer()
 }
 
 function refresh() {
@@ -132,7 +142,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page-content">
+  <div class="page-content max-w-6xl">
     <div class="page-heading">
       <div class="min-w-0">
         <h1 ref="heading" tabindex="-1" class="page-title break-words">{{ $t(workspaceId === undefined ? 'ui.allMyTasks' : 'ui.myTasks') }}</h1>
@@ -149,28 +159,35 @@ onBeforeUnmount(() => {
       <FeedbackAlert>{{ $t(failure, $t('errors.generic')) }}</FeedbackAlert>
       <Button variant="outline" type="button" @click="refreshVisible">{{ $t('ui.retry') }}</Button>
     </div>
-    <p v-else-if="loading && !tasks.length" role="status" class="loading-panel">{{ $t('ui.loadingYourTasks') }}</p>
+    <Card v-else-if="loading && !tasks.length" role="status" class="gap-3 p-4 shadow-none">
+      <span class="text-sm text-muted-foreground">{{ $t('ui.loadingYourTasks') }}</span>
+      <Skeleton v-for="row in 4" :key="row" aria-hidden="true" class="h-10 w-full motion-reduce:animate-none" />
+    </Card>
     <EmptyState v-else-if="!tasks.length" :title="$t('ui.noAssignedTasks')" :description="$t('ui.tasksAssignedToYouWillAppearHere')"><template #icon><CheckSquare /></template></EmptyState>
     <div v-else class="space-y-6">
-      <TaskSortSelect v-model="sort" />
+      <div class="flex justify-start border-b pb-3 sm:justify-end">
+        <TaskSortSelect v-model="sort" />
+      </div>
       <section v-for="group in groups" :key="group.title">
         <h2 class="mb-2 text-sm font-semibold">{{ group.title }}</h2>
         <Card as="ul" class="divide-y block gap-0 py-0 shadow-none">
           <li v-for="task in group.tasks" :key="task.id">
-            <Button variant="ghost" type="button" class="h-auto w-full justify-start gap-3 whitespace-normal rounded-none px-4 py-3 text-start" @click="openTask(task, $event)">
-              <span :class="'status-dot ' + stages.find(stage => stage.id === task.status)?.color" aria-hidden="true" />
-              <span class="sr-only">{{ $t('status.' + task.status) }}</span>
-              <span class="min-w-0 flex-1">
+            <Button variant="ghost" type="button" class="grid h-auto min-h-13 w-full grid-cols-[minmax(0,1fr)_auto] justify-items-start gap-x-3 gap-y-1 whitespace-normal rounded-none px-4 py-3 text-start sm:grid-cols-[minmax(0,1fr)_minmax(5rem,auto)_5.5rem]" @click="openTask(task, $event)">
+              <span class="min-w-0">
                 <bdi class="block [overflow-wrap:anywhere]">{{ task.title }}</bdi>
-                <span class="block text-xs text-muted-foreground [overflow-wrap:anywhere]"><template v-if="workspaceId === undefined"><bdi>{{ task.workspace_name }}</bdi> · </template><bdi>{{ task.project_name }}</bdi></span>
+                <span class="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
+                  <bdi v-if="workspaceId === undefined">{{ task.workspace_name }}</bdi>
+                  <bdi>{{ task.project_name }}</bdi>
+                </span>
               </span>
-              <span v-if="task.finish_date" class="shrink-0 text-xs text-muted-foreground">{{ dateLabel(task.finish_date) }}</span>
+              <Badge variant="secondary" class="justify-self-end whitespace-normal sm:justify-self-start">{{ $t('status.' + task.status) }}</Badge>
+              <time v-if="task.finish_date" :datetime="task.finish_date" class="col-start-2 justify-self-end text-xs font-normal tabular-nums text-muted-foreground sm:col-start-auto">{{ dateLabel(task.finish_date) }}</time>
             </Button>
           </li>
         </Card>
       </section>
     </div>
-    <TaskSheet v-if="drawer" :key="drawer.task.id" :base="drawer.base" :task-id="drawer.task.id" :people="drawer.people" :readonly="drawer.project.archived" :open="true"
-      :project-link="projectPath(drawer.task.workspace_id, drawer.task.project_id) + '?task=' + drawer.task.id" @close="closeDrawer()" @saved="refresh" @unavailable="unavailable" />
+    <TaskSheet v-if="drawer" :key="drawer.task.id" :base="drawer.base" :task-id="drawer.task.id" :people="drawer.people" :readonly="drawer.project.archived" :open="!closing"
+      :project-link="projectPath(drawer.task.workspace_id, drawer.task.project_id) + '?task=' + drawer.task.id" @close="closing = true" @close-auto-focus="restoreDrawerFocus" @saved="refresh" @unavailable="unavailable" />
   </div>
 </template>

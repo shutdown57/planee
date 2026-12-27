@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowDownUp } from '@lucide/vue'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { sortDirections, taskSortFields, type TaskSort } from '~/lib/taskSort'
 
@@ -8,6 +9,7 @@ const model = defineModel<TaskSort>({ required: true })
 <template>
   <Select v-model="model">
     <SelectTrigger :aria-label="$t('sort.label')" class="max-w-full">
+      <ArrowDownUp class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <SelectValue />
     </SelectTrigger>
     <SelectContent>

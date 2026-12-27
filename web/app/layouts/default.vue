@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { CircleHelp, Bell, CheckSquare, ChevronsUpDown, FolderKanban, MessageSquare, PanelsTopLeft, Search, Settings2 } from '@lucide/vue'
+import { CircleHelp, Bell, CheckSquare, ChevronsUpDown, FolderKanban, ListTodo, MessageSquare, PanelsTopLeft, Search, Settings2 } from '@lucide/vue'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '~/components/ui/sidebar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Separator } from '~/components/ui/separator'
 import { Button } from '~/components/ui/button'
+import { Badge } from '~/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '~/components/ui/dialog'
 import { Input } from '~/components/ui/input'
 import { projectPath, type Project, type Task } from '~/lib/types'
@@ -22,7 +23,7 @@ const sidebarLinks = computed(() => {
   return [
     { href: base, label: t('ui.projects'), icon: FolderKanban },
     ...(workspace.value ? [{ href: base + '/my-tasks', label: t('ui.myTasks'), icon: CheckSquare }] : []),
-    { href: '/my-tasks', label: t('ui.allMyTasks'), icon: CheckSquare },
+    { href: '/my-tasks', label: t('ui.allMyTasks'), icon: ListTodo },
     ...(workspace.value?.role ? [{ href: base + '/messages', label: t('ui.messages'), icon: MessageSquare }] : []),
   ]
 })
@@ -31,11 +32,11 @@ const currentSection = computed(() => activeProject.value?.name || (route.path =
   : route.path === '/settings' ? t('account.settings')
     : route.path.endsWith('/people') ? t('ui.workspaceSettings') : sidebarLinks.value.find(link => link.href === route.path)?.label || t('ui.projects')))
 
-watch([() => workspace.value?.id, projectVersion], async ([wid], [previousWid], onCleanup) => {
+watch([() => workspace.value?.id, () => user.value?.id, projectVersion], async ([wid, userId], [previousWid, previousUserId], onCleanup) => {
   const abort = new AbortController()
   onCleanup(() => abort.abort())
-  if (!wid || wid !== previousWid) projects.value = []
-  if (!wid) return
+  if (wid !== previousWid || userId !== previousUserId) projects.value = []
+  if (!wid || !userId) return
   try {
     const items = await api<Project[]>(`/workspaces/${wid}/projects`, { signal: abort.signal })
     if (!abort.signal.aborted) projects.value = items
@@ -77,20 +78,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
     <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-30 focus:rounded-lg focus:bg-card focus:p-3">{{ $t('help.skip') }}</a>
     <SidebarCloseOnNavigation />
     <Sidebar :side="localeProperties.dir === 'rtl' ? 'right' : 'left'" collapsible="offcanvas">
-      <SidebarHeader class="gap-4 px-4 pb-3 pt-5">
+      <SidebarHeader class="gap-4 border-b border-sidebar-border px-4 pb-4 pt-5">
         <NuxtLink to="/" class="brand flex items-center gap-2.5 px-1">
           <span class="brand-mark"><PanelsTopLeft :size="18" aria-hidden="true" /></span> Planee
         </NuxtLink>
         <DropdownMenu v-if="workspaces.length">
           <DropdownMenuTrigger as-child>
-            <Button variant="outline" class="w-full justify-between font-medium"><span class="truncate"><bdi>{{ workspace?.name ?? $t('ui.selectWorkspace') }}</bdi></span><ChevronsUpDown :size="14" aria-hidden="true" /></Button>
+            <Button variant="outline" class="min-h-11 w-full justify-between font-medium"><span class="truncate"><bdi>{{ workspace?.name ?? $t('ui.selectWorkspace') }}</bdi></span><ChevronsUpDown :size="14" aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuItem v-for="item in workspaces" :key="item.id" as-child><NuxtLink :to="'/w/' + item.id"><bdi>{{ item.name }}</bdi></NuxtLink></DropdownMenuItem>
+            <DropdownMenuItem v-for="item in workspaces" :key="item.id" as-child><NuxtLink :to="'/w/' + item.id" :aria-current="item.id === workspace?.id ? 'true' : undefined"><bdi>{{ item.name }}</bdi></NuxtLink></DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarHeader>
-      <SidebarContent class="px-2">
+      <SidebarContent class="px-2 pt-2">
+        <nav :aria-label="$t('ui.workspaceNavigation')">
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
@@ -110,9 +112,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
             </SidebarMenuItem>
           </SidebarMenu></SidebarGroupContent>
         </SidebarGroup>
+        </nav>
       </SidebarContent>
       <SidebarFooter class="px-4 pb-4">
-        <Button v-if="workspace" as-child variant="ghost" class="justify-start"><NuxtLink :to="'/w/' + workspace.id + '/people'"><Settings2 :size="16" aria-hidden="true" /> {{ $t('ui.workspaceSettings') }}</NuxtLink></Button>
+        <SidebarMenu v-if="workspace">
+          <SidebarMenuItem>
+            <SidebarMenuButton as-child :is-active="route.path === '/w/' + workspace.id + '/people'">
+              <NuxtLink :to="'/w/' + workspace.id + '/people'" :aria-current="route.path === '/w/' + workspace.id + '/people' ? 'page' : undefined"><Settings2 aria-hidden="true" /><span>{{ $t('ui.workspaceSettings') }}</span></NuxtLink>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
         <Separator />
         <SidebarAccountMenu :user="user" />
       </SidebarFooter>
@@ -126,15 +135,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
         <Button as-child variant="ghost" size="sm" class="topbar-icon">
           <NuxtLink to="/help"><CircleHelp :size="16" aria-hidden="true" /><span class="topbar-help-label">{{ $t('help.help') }}</span></NuxtLink>
         </Button>
-        <Button as-child variant="ghost" size="icon" class="topbar-icon" :aria-label="unread ? $t('ui.unreadNotifications', { count: n(unread, 'count') }) : $t('ui.notifications')">
-          <NuxtLink to="/inbox" class="relative"><Bell :size="17" aria-hidden="true" /><span v-if="unread" class="notification-dot" /></NuxtLink>
+        <Button as-child variant="ghost" size="sm" class="topbar-icon" :aria-label="unread ? $t('ui.unreadNotifications', { count: n(unread, 'count') }) : $t('ui.notifications')">
+          <NuxtLink to="/inbox" :aria-current="route.path === '/inbox' ? 'page' : undefined"><Bell :size="17" aria-hidden="true" /><Badge v-if="unread" variant="secondary" aria-hidden="true" class="min-w-5 justify-center px-1 tabular-nums">{{ n(unread, 'count') }}</Badge></NuxtLink>
         </Button>
       </header>
       <main id="main-content" tabindex="-1" class="min-w-0 flex-1"><slot /></main>
     </SidebarInset>
 
     <Dialog v-model:open="searchOpen">
-      <DialogContent class="sm:max-w-lg">
+      <DialogContent class="sm:max-w-lg" instant>
         <DialogHeader><DialogTitle>{{ $t('ui.searchTasks') }}</DialogTitle><DialogDescription><i18n-t scope="global" keypath="ui.searchIn"><template #workspace><bdi>{{ workspace?.name }}</bdi></template></i18n-t></DialogDescription></DialogHeader>
         <Input dir="auto" v-model="query" type="search" :aria-label="$t('ui.searchByTitleOrDescription')" :placeholder="$t('ui.searchByTitleOrDescription')" autofocus />
         <p v-if="searchBusy" class="text-sm text-muted-foreground" role="status">{{ $t('ui.searching') }}</p>

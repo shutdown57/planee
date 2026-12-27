@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CalendarDays, MoreHorizontal, Plus } from '@lucide/vue'
-import { Card } from '~/components/ui/card'
+import { Card, CardContent } from '~/components/ui/card'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
@@ -86,9 +86,14 @@ function shift(task: Task, direction: -1 | 1) {
 <template>
   <section class="board-grid project-scroll" tabindex="0" :aria-label="$t('ui.kanbanBoard')">
     <section v-for="stage in stages" :key="stage.id" class="board-column" :class="{ 'drop-highlight': dragTarget === stage.id }" :aria-label="$t('status.' + stage.id)" @dragover.prevent="dragTarget = stage.id" @drop.prevent="drop(stage.id)">
-      <header class="column-header"><h2 :class="stage.color">{{ $t('status.' + stage.id) }}</h2><span class="column-count">{{ $n(columns[stage.id].length, 'count') }}</span><Button v-if="!readonly" size="icon-sm" variant="ghost" :aria-label="$t('ui.addTaskTo', { status: $t('status.' + stage.id) })" @click="emit('create', stage.id)"><Plus :size="16" aria-hidden="true" /></Button></header>
+      <header class="column-header border-b pb-2" :class="stage.color">
+        <h2>{{ $t('status.' + stage.id) }}</h2>
+        <Badge variant="outline" class="lane-count border-border bg-card text-muted-foreground">{{ $n(columns[stage.id].length, 'count') }}</Badge>
+        <Button v-if="!readonly" size="icon-sm" variant="ghost" class="ms-auto shrink-0" :aria-label="$t('ui.addTaskTo', { status: $t('status.' + stage.id) })" @click="emit('create', stage.id)"><Plus :size="16" aria-hidden="true" /></Button>
+      </header>
       <div class="board-cards project-scroll" role="group" tabindex="0" :aria-label="$t('status.' + stage.id)">
-        <Card v-for="task in columns[stage.id]" :key="task.id" class="task-card block gap-0 p-3 text-card-foreground shadow-none" :class="{ 'drop-highlight': dragTarget === task.id }" :draggable="!readonly" @dragstart="dragStart($event, task)" @dragend="dragEnd" @dragover.stop.prevent="dragTarget = task.id" @drop.stop.prevent="drop(stage.id, task.id)">
+        <Card v-for="task in columns[stage.id]" :key="task.id" as="article" class="task-card block gap-0 p-0 text-card-foreground shadow-none" :class="{ 'drop-highlight': dragTarget === task.id }" :draggable="!readonly" @dragstart="dragStart($event, task)" @dragend="dragEnd" @dragover.stop.prevent="dragTarget = task.id" @drop.stop.prevent="drop(stage.id, task.id)">
+          <CardContent class="p-3">
           <div class="flex items-start gap-1">
             <Button variant="link" type="button" class="h-auto min-w-0 justify-start whitespace-normal p-0 text-start flex-1 break-words font-semibold leading-snug text-card-foreground" @click="emit('edit', task.id)"><bdi class="task-title min-w-0">{{ task.title }}</bdi></Button>
             <DropdownMenu v-if="!readonly">
@@ -103,16 +108,27 @@ function shift(task: Task, direction: -1 | 1) {
           </div>
           <div v-if="task.labels.length || task.priority !== 'none'" class="mt-2 flex flex-wrap gap-1.5">
             <Badge v-if="task.priority !== 'none'" variant="outline" class="capitalize" :class="'priority-' + task.priority">{{ $t('priority.' + task.priority) }}</Badge>
-            <Badge v-for="label in task.labels" :key="label" variant="secondary">{{ label }}</Badge>
+            <Badge v-for="label in task.labels" :key="label" variant="secondary" class="max-w-full whitespace-normal [overflow-wrap:anywhere]"><bdi>{{ label }}</bdi></Badge>
           </div>
           <div v-if="task.finish_date || task.assignee_id" class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span v-if="task.finish_date" class="flex shrink-0 items-center gap-1"><CalendarDays :size="13" aria-hidden="true" />{{ dateLabel(task.finish_date) }}</span>
+            <time v-if="task.finish_date" :datetime="task.finish_date" class="flex shrink-0 items-center gap-1 tabular-nums"><CalendarDays :size="13" aria-hidden="true" />{{ dateLabel(task.finish_date) }}</time>
             <span v-if="task.assignee_id" class="min-w-0 truncate"><bdi>{{ names.get(task.assignee_id) }}</bdi></span>
           </div>
+          </CardContent>
         </Card>
-        <p v-if="readonly && !columns[stage.id].length" class="p-2 text-sm text-muted-foreground">{{ $t('ui.noTasks') }}</p>
+        <p v-if="!columns[stage.id].length" class="rounded-md border border-dashed px-3 py-4 text-sm text-muted-foreground">{{ $t('ui.noTasks') }}</p>
       </div>
       <Button v-if="!readonly" variant="ghost" class="min-h-11 shrink-0 w-full justify-start text-muted-foreground" :aria-label="$t('ui.addTaskTo', { status: $t('status.' + stage.id) })" @click="emit('create', stage.id)"><Plus :size="15" aria-hidden="true" /> {{ $t('ui.addTask') }}</Button>
     </section>
   </section>
 </template>
+
+<style scoped>
+.column-header h2 { min-width: 0; overflow-wrap: anywhere; }
+.lane-count { min-inline-size: 1.5rem; justify-content: center; font-variant-numeric: tabular-nums; }
+.task-card:hover, .task-card:focus-within { border-color: var(--chrome-edge); }
+
+@media (pointer: coarse) {
+  .column-header :deep(button), .task-card :deep(button[aria-haspopup]) { min-inline-size: 2.75rem; min-block-size: 2.75rem; }
+}
+</style>

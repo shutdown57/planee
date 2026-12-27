@@ -4,12 +4,13 @@ import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Button } from '~/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 
+defineProps<{ nonModal?: boolean }>()
 const { locale, locales, changing, failed, change } = useLanguagePreference()
 </script>
 
 <template>
   <div class="relative">
-    <DropdownMenu>
+    <DropdownMenu :modal="!nonModal">
       <DropdownMenuTrigger as-child>
         <Button variant="ghost" size="icon" class="size-11" :aria-label="$t('ui.language')" :title="$t('ui.language')" :disabled="changing">
           <Languages :size="17" aria-hidden="true" />

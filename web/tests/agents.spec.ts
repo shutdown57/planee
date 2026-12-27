@@ -72,7 +72,8 @@ test('workspace owner delegates project work and sees agent updates', async ({ p
   const claimed = await request.post(projectAPI + '/claim', { headers: agentHeaders })
   expect(claimed.status()).toBe(200)
   await page.reload()
-  await expect(page.getByText('Project lead · Codex browser test')).toBeVisible()
+  const lead = page.locator('dl').filter({ has: page.getByText('Project lead', { exact: true }) })
+  await expect(lead.locator('dd')).toHaveText('Codex browser test')
 
   const grants = page.getByRole('button', { name: /Project grants for Codex browser test/ })
   const beforeGrant = await request.post(projectAPI + '/tasks', {

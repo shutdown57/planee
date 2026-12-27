@@ -48,6 +48,16 @@
   --radius: .75rem;
   --page-gutter: clamp(1rem, 2.5vw, 2rem);
   --glass-blur: 12px;
+  --heat-0: #dce5eb;
+  --heat-1: #a4d5ca;
+  --heat-2: #67b4a1;
+  --heat-3: #258875;
+  --heat-4: #115c51;
+  --motion-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-disclosure: 150ms;
+  --motion-feedback: 100ms;
+  --motion-reduced: 80ms;
 }
 
 
@@ -95,4 +105,9 @@
   --on-gantt-bar: #101822;
   --danger-tint: #3c242b;
   --progress-tint: #193647;
+  --heat-0: #2a394b;
+  --heat-1: #23594f;
+  --heat-2: #287c69;
+  --heat-3: #41ae90;
+  --heat-4: #79dfbb;
 }

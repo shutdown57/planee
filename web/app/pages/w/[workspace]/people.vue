@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Field, FieldLabel } from '~/components/ui/field'
 import { Button } from '~/components/ui/button'
+import { Card, CardContent } from '~/components/ui/card'
 import { Input } from '~/components/ui/input'
 const route = useRoute()
 const { user, workspaces, loadWorkspaces } = usePlanee()
@@ -29,14 +30,22 @@ async function rename() {
 
 <template>
   <div class="page-content max-w-4xl">
-    <div class="page-heading"><div><h1 class="page-title min-w-0 break-words">{{ $t('ui.workspaceSettings') }}</h1><p v-if="current" class="page-subtitle">{{ current.name }}</p></div><ContextHelp topic="people" section="manage" /></div>
+    <div class="page-heading">
+      <div><h1 class="page-title min-w-0 break-words">{{ $t('ui.workspaceSettings') }}</h1><p v-if="current" class="page-subtitle"><bdi>{{ current.name }}</bdi></p></div>
+      <ContextHelp topic="people" section="manage" />
+    </div>
     <LoadFailure v-if="!current" error="ui.thisWorkspaceIsUnavailable" @retry="reload" />
     <template v-else>
-      <form v-if="current.role === 'owner' || user?.platform_admin" class="mb-7 flex max-w-md items-end gap-2" @submit.prevent="rename">
-        <Field class="flex-1 gap-2"><FieldLabel for="workspace-name">{{ $t('ui.workspaceName') }}</FieldLabel><Input dir="auto" id="workspace-name" v-model="name" required /></Field><Button variant="outline" type="submit">{{ $t('ui.save') }}</Button>
-      </form>
       <FeedbackAlert v-if="error" class="mb-4">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
-      <p v-if="saved" class="mb-4 text-sm text-muted-foreground" role="status">{{ $t('ui.workspaceNameUpdated') }}</p>
+      <Card v-if="current.role === 'owner' || user?.platform_admin" class="mb-7 gap-0 py-0 shadow-none">
+        <CardContent class="p-4">
+          <form class="flex flex-wrap items-end gap-3" @submit.prevent="rename">
+            <Field class="min-w-0 flex-[1_1_16rem] gap-2"><FieldLabel for="workspace-name">{{ $t('ui.workspaceName') }}</FieldLabel><Input dir="auto" id="workspace-name" v-model="name" class="min-h-11" required /></Field>
+            <Button variant="outline" type="submit">{{ $t('ui.save') }}</Button>
+          </form>
+          <p v-if="saved" class="mt-3 text-sm text-muted-foreground" role="status">{{ $t('ui.workspaceNameUpdated') }}</p>
+        </CardContent>
+      </Card>
       <MembershipPanel :key="wid + peopleRevision" :base="'/workspaces/' + wid" scope="workspace" :role="current.role" @changed="agentsRevision++" />
       <WorkspaceAgents v-if="current.role === 'owner'" :key="wid + ':' + agentsRevision" class="mt-7" :base="'/workspaces/' + wid" @changed="peopleRevision++" />
     </template>

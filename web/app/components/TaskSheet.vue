@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { Field, FieldLabel, FieldError } from '~/components/ui/field'
-import { Archive, History, MessageSquare } from '@lucide/vue'
+import { Archive, ArrowUpRight, History, MessageSquare } from '@lucide/vue'
+import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import { Label } from '~/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '~/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '~/components/ui/sheet'
+import { Skeleton } from '~/components/ui/skeleton'
 import { Textarea } from '~/components/ui/textarea'
 import { priorities, stages, type Person, type Task, type TaskEntry } from '~/lib/types'
 
 const { timestampLabel } = usePlaneeFormats()
 const { activityText } = useSystemMessages()
+const { localeProperties } = useI18n()
 const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean; projectLink?: string; projectRevision?: number }>()
-const emit = defineEmits<{ close: []; saved: [task: Task]; unavailable: [code: string] }>()
+const emit = defineEmits<{ close: []; closeAutoFocus: [event: Event]; saved: [task: Task]; unavailable: [code: string] }>()
 const form = reactive({ title:'', description:'', status:'todo' as Task['status'], priority:'none' as Task['priority'], assignee_id:'', labels:'', start_date:'', finish_date:'', version:0, archived:false })
 const entries = ref<TaskEntry[]>([])
 const loading = ref(false)
@@ -130,19 +133,30 @@ function markMention(value: unknown) {
 
 <template>
   <Sheet :open="open" @update:open="value => { if (!value) emit('close') }">
-    <SheetContent class="w-full overflow-y-auto sm:w-full sm:max-w-lg">
-      <SheetHeader class="border-b"><SheetTitle>{{ taskId ? $t('ui.taskDetails') : $t('ui.newTask') }}</SheetTitle><SheetDescription>{{ taskId ? $t('ui.updateTheTaskOrReviewItsActivity') : $t('ui.startWithATitleAddTheRestWhenYoureReady') }}</SheetDescription></SheetHeader>
-      <div class="space-y-6 p-5 pt-1">
-        <p v-if="loading" role="status" class="text-sm text-muted-foreground">{{ $t('ui.loadingTask') }}</p>
+    <SheetContent :side="localeProperties.dir === 'rtl' ? 'left' : 'right'" class="task-sheet w-full gap-0 overflow-y-auto sm:w-full sm:max-w-lg" @close-auto-focus="emit('closeAutoFocus', $event)">
+      <SheetHeader class="shrink-0 border-b px-5 py-5 pe-12">
+        <SheetTitle class="text-xl">{{ taskId ? $t('ui.taskDetails') : $t('ui.newTask') }}</SheetTitle>
+        <SheetDescription>{{ taskId ? $t('ui.updateTheTaskOrReviewItsActivity') : $t('ui.startWithATitleAddTheRestWhenYoureReady') }}</SheetDescription>
+      </SheetHeader>
+      <div class="space-y-6 px-5 py-5">
+        <div v-if="loading" role="status" class="space-y-4">
+          <span class="sr-only">{{ $t('ui.loadingTask') }}</span>
+          <Skeleton class="h-10" />
+          <Skeleton class="h-20" />
+          <div class="grid grid-cols-2 gap-3"><Skeleton class="h-10" /><Skeleton class="h-10" /></div>
+        </div>
         <div v-else-if="loadFailed" class="space-y-3">
           <FeedbackAlert>{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
           <Button type="button" variant="outline" @click="error = ''; load()">{{ $t('ui.retry') }}</Button>
         </div>
         <form v-else class="space-y-4" @submit.prevent="save()">
-          <Button v-if="projectLink" as-child variant="outline" size="sm">
-            <NuxtLink :to="projectLink" target="_blank" rel="noopener">{{ $t('ui.openProjectInNewTab') }}</NuxtLink>
-          </Button>
-          <fieldset class="space-y-4" :disabled="readonly || busy">
+          <div v-if="projectLink || form.archived" class="flex flex-wrap items-center gap-2">
+            <Button v-if="projectLink" as-child variant="outline" size="sm">
+              <NuxtLink :to="projectLink" target="_blank" rel="noopener"><ArrowUpRight :size="15" aria-hidden="true" class="rtl:-scale-x-100" />{{ $t('ui.openProjectInNewTab') }}</NuxtLink>
+            </Button>
+            <Badge v-if="form.archived" variant="secondary"><Archive aria-hidden="true" />{{ $t('ui.archived') }}</Badge>
+          </div>
+          <fieldset class="min-w-0 space-y-4" :disabled="readonly || busy">
             <Field class="gap-2"><FieldLabel for="task-title">{{ $t('ui.title') }}</FieldLabel><Input dir="auto" id="task-title" v-model="form.title" required maxlength="200" /></Field>
             <Field class="gap-2"><FieldLabel for="task-description">{{ $t('ui.description') }}</FieldLabel><Textarea dir="auto" id="task-description" v-model="form.description" rows="3" /></Field>
             <div class="grid gap-3 sm:grid-cols-2">
@@ -160,10 +174,10 @@ function markMention(value: unknown) {
           <div v-if="stale" class="flex flex-wrap gap-2">
             <Button type="button" variant="outline" @click="error = ''; load()">{{ $t('ui.loadSavedTask') }}</Button><Button type="button" variant="outline" @click="error = 'ui.draftKept'; load(undefined, true)">{{ $t('ui.keepMyDraft') }}</Button>
           </div>
-          <div v-if="!readonly" class="flex flex-wrap items-center gap-2">
+          <SheetFooter v-if="!readonly" class="flex-row flex-wrap justify-start gap-2 border-t px-0 pb-0 pt-4">
             <Button type="submit" :disabled="busy || stale">{{ taskId ? $t('ui.saveChanges') : $t('ui.createTask') }}</Button>
             <Button v-if="taskId" type="button" variant="outline" :disabled="busy || stale" @click="save(!form.archived)"><Archive :size="15" aria-hidden="true" /> {{ form.archived ? $t('ui.restoreTask') : $t('ui.archiveTask') }}</Button>
-          </div>
+          </SheetFooter>
         </form>
         <section v-if="taskId && !loading && !loadFailed" class="space-y-3 border-t pt-4">
           <h3 class="flex items-center gap-2 text-sm font-semibold"><History :size="16" aria-hidden="true" /> {{ $t('ui.activity') }}</h3>
@@ -174,10 +188,22 @@ function markMention(value: unknown) {
               <Button type="submit" variant="outline" :disabled="busy || !comment.trim()"><MessageSquare :size="15" aria-hidden="true" /> {{ $t('ui.postComment') }}</Button>
             </div>
           </form>
-          <ul class="divide-y"><li v-for="entry in entries" :key="entry.id" class="py-3"><p class="text-xs text-muted-foreground"><bdi>{{ entry.actor_name }}</bdi> · {{ timestampLabel(entry.created_at) }}</p><p dir="auto" class="mt-1 whitespace-pre-wrap break-words text-sm">{{ entry.kind === 'comment' ? entry.body : activityText(entry.body) }}</p></li></ul>
+          <ul class="divide-y">
+            <li v-for="entry in entries" :key="entry.id" class="space-y-1 py-3">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                <bdi class="min-w-0 break-words font-medium">{{ entry.actor_name }}</bdi>
+                <time :datetime="entry.created_at" class="text-muted-foreground">{{ timestampLabel(entry.created_at) }}</time>
+              </div>
+              <p dir="auto" class="whitespace-pre-wrap break-words text-sm">{{ entry.kind === 'comment' ? entry.body : activityText(entry.body) }}</p>
+            </li>
+          </ul>
         </section>
         <ContextHelp topic="tasks" :section="stale ? 'conflicts' : 'details'" />
       </div>
     </SheetContent>
   </Sheet>
 </template>
+
+<style scoped>
+.task-sheet { overscroll-behavior: contain; }
+</style>

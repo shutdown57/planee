@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { today } from '@internationalized/date'
+import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent, CardHeader } from '~/components/ui/card'
+import { Skeleton } from '~/components/ui/skeleton'
 import { activityCalendar, activityLevel } from '~/lib/activityCalendar'
 
 const props = defineProps<{ workspaceId: string; userId: string }>()
@@ -20,6 +22,8 @@ const counts = shallowRef<Map<string, ActivityDay>>()
 const error = ref('')
 const selected = ref(localToday.value)
 const hovered = ref('')
+const browse = shallowRef({ earlier: false, later: false })
+const clippedMonths = shallowRef(new Set<string>())
 let activeRequest: AbortController | undefined
 let refreshTimer: ReturnType<typeof setInterval>
 let midnightTimer: ReturnType<typeof setTimeout>
@@ -95,12 +99,35 @@ function scrollToLatest() {
   if (!element) return
   const direction = localeProperties.value.dir === 'rtl' ? -1 : 1
   element.scrollLeft = direction * element.scrollWidth
+  rememberScrollPosition()
 }
 
 function rememberScrollPosition() {
   const element = scroller.value
   if (!element) return
-  followLatest = element.scrollWidth - element.clientWidth - Math.abs(element.scrollLeft) <= 2
+  const position = Math.abs(element.scrollLeft)
+  followLatest = element.scrollWidth - element.clientWidth - position <= 2
+  browse.value = { earlier: position > 2, later: !followLatest }
+
+  const bounds = element.getBoundingClientRect()
+  const weekdays = element.querySelector('.activity-weekday')?.getBoundingClientRect()
+  const rtl = localeProperties.value.dir === 'rtl'
+  const start = rtl ? bounds.left : weekdays?.right ?? bounds.left
+  const end = rtl ? weekdays?.left ?? bounds.right : bounds.right
+  const cropped = new Set<string>()
+  for (const label of element.querySelectorAll<HTMLElement>('[data-activity-month]')) {
+    const { left, right } = label.getBoundingClientRect()
+    if (left < start - 1 || right > end + 1) cropped.add(label.dataset.activityMonth!)
+  }
+  clippedMonths.value = cropped
+}
+
+function browseActivity(direction: -1 | 1) {
+  const element = scroller.value
+  if (!element) return
+  const inlineDirection = localeProperties.value.dir === 'rtl' ? -1 : 1
+  element.scrollBy({ left: direction * inlineDirection * element.clientWidth * .75 })
+  rememberScrollPosition()
 }
 
 watch([scroller, () => localeProperties.value.dir, calendar], ([element], _, onCleanup) => {
@@ -109,6 +136,10 @@ watch([scroller, () => localeProperties.value.dir, calendar], ([element], _, onC
   scrollToLatest()
   const observer = new ResizeObserver(() => {
     if (followLatest) scrollToLatest()
+    else rememberScrollPosition()
+    if (element.contains(document.activeElement)) {
+      element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
   })
   observer.observe(element)
   onCleanup(() => observer.disconnect())
@@ -196,30 +227,35 @@ function selectDate(event: MouseEvent, date: string) {
 </script>
 
 <template>
-  <Card class="activity-card mb-4 min-w-0 gap-4 sm:mb-5" role="region" :aria-labelledby="titleId">
-    <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-2">
-      <div class="min-w-0 space-y-1">
-        <h2 :id="titleId" class="font-semibold">{{ $t('workspaceActivity.title') }}</h2>
-        <p :id="descriptionId" class="text-sm text-muted-foreground">{{ $t('workspaceActivity.description') }}</p>
+  <Card class="dashboard-panel activity-card" role="region" :aria-labelledby="titleId">
+    <CardHeader class="dashboard-panel-heading">
+      <div class="min-w-0">
+        <h2 :id="titleId" class="panel-title">{{ $t('workspaceActivity.title') }}</h2>
+        <p :id="descriptionId" class="panel-description">{{ $t('workspaceActivity.description') }}</p>
       </div>
-      <Button v-if="!error" size="sm" variant="outline" @click="refreshActivity">{{ $t('ui.refresh') }}</Button>
+      <Button v-if="!error" size="sm" variant="outline" class="min-h-11" @click="refreshActivity">{{ $t('ui.refresh') }}</Button>
     </CardHeader>
-    <CardContent class="min-w-0">
+    <CardContent class="min-w-0 px-4 pb-4 sm:px-5">
       <div v-if="error" class="mb-3 flex flex-wrap items-center gap-2">
         <FeedbackAlert class="w-auto">{{ $t(error, $t('workspaceActivity.loadFailed')) }}</FeedbackAlert>
         <Button size="sm" variant="outline" @click="refreshActivity">{{ $t('workspaceActivity.retry') }}</Button>
       </div>
-      <p v-else-if="!counts" class="text-sm text-muted-foreground" role="status">{{ $t('workspaceActivity.loading') }}</p>
+      <div v-else-if="!counts" role="status">
+        <span class="sr-only">{{ $t('workspaceActivity.loading') }}</span>
+        <Skeleton class="h-36 w-full animate-none" aria-hidden="true" />
+      </div>
       <template v-if="counts">
         <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p class="text-sm font-medium">{{ actionCount(total) }}</p>
           <p class="text-xs text-muted-foreground">{{ rangeLabel }}</p>
         </div>
-        <div ref="scroller" class="activity-scroll" :style="{ '--weeks': range.weeks }" @scroll.passive="rememberScrollPosition">
+        <div :id="titleId + '-calendar'" ref="scroller" class="activity-scroll" :style="{ '--weeks': range.weeks }" @scroll.passive="rememberScrollPosition">
           <div class="activity-row activity-months" aria-hidden="true">
             <span
               v-for="{ week, date } in range.months" :key="date"
-              :style="{ gridColumn: week + 2 }" :class="{ 'activity-month-end': range.weeks - week < 3 }"
+              :data-activity-month="date"
+              :style="{ gridColumn: week + 2 }"
+              :class="{ 'activity-month-end': range.weeks - week < 3, invisible: clippedMonths.has(date) }"
               :title="monthName.format(new Date(date))"
             >{{ monthFormat.format(new Date(date)) }}</span>
           </div>
@@ -245,6 +281,14 @@ function selectDate(event: MouseEvent, date: string) {
             </div>
           </div>
         </div>
+        <div v-if="browse.earlier || browse.later" class="mt-1 flex flex-wrap justify-between gap-x-2">
+          <Button variant="ghost" size="sm" class="min-h-11 px-1.5" :aria-controls="titleId + '-calendar'" :disabled="!browse.earlier" @click="browseActivity(-1)">
+            <ChevronLeft aria-hidden="true" class="rtl:rotate-180" />{{ $t('workspaceActivity.earlier') }}
+          </Button>
+          <Button variant="ghost" size="sm" class="min-h-11 px-1.5" :aria-controls="titleId + '-calendar'" :disabled="!browse.later" @click="browseActivity(1)">
+            {{ $t('workspaceActivity.later') }}<ChevronRight aria-hidden="true" class="rtl:rotate-180" />
+          </Button>
+        </div>
         <div class="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
           <p>{{ dayLabels.get(hovered || selected) }}</p>
           <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="$t('workspaceActivity.legend')">
@@ -260,28 +304,12 @@ function selectDate(event: MouseEvent, date: string) {
 </template>
 
 <style scoped>
-.activity-card {
-  --heat-0: #dce5eb;
-  --heat-1: #a4d5ca;
-  --heat-2: #67b4a1;
-  --heat-3: #258875;
-  --heat-4: #115c51;
-}
-
-.dark .activity-card {
-  --heat-0: #2a394b;
-  --heat-1: #23594f;
-  --heat-2: #287c69;
-  --heat-3: #41ae90;
-  --heat-4: #79dfbb;
-}
-
 .activity-scroll {
   --week: clamp(15px, 1.25vw, 18px);
   overflow-x: auto;
   padding-block: 4px 8px;
-  padding-inline: 3px;
   overscroll-behavior-inline: contain;
+  scroll-padding-inline-start: 2.85rem;
 }
 
 .activity-row {
@@ -302,9 +330,26 @@ function selectDate(event: MouseEvent, date: string) {
   width: max-content;
 }
 
+.activity-months::before {
+  content: '';
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  grid-column: 1;
+  block-size: 100%;
+  background: var(--card);
+}
+
 .activity-month-end { justify-self: end; }
 
 .activity-weekday {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  block-size: 100%;
+  background: var(--card);
   color: var(--muted-foreground);
   font-size: .6875rem;
   line-height: 1;

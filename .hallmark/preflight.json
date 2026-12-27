@@ -1,22 +1,26 @@
 {
   "product": "Planee",
   "scope": "app",
-  "direction": "Glassmorphism",
+  "direction": "Planee’s locked interface system",
   "sources": [
-    "README.md",
+    "DESIGN.md",
     "web/app/assets/css/main.css",
     "web/app/layouts/default.vue",
+    "web/app/pages/w/[workspace]/index.vue",
+    "web/app/pages/help/[[topic]].vue",
     "web/app/components/TaskBoard.vue",
     "web/app/components/ProjectGantt.client.vue"
   ],
   "preserved": [
     "Existing teal accent and bilingual typography",
     "Workspace navigation, project views, popovers and forms",
-    "Existing routes, data access and task interactions"
+    "Existing routes, data access and task interactions",
+    "Private bilingual Help documents, downloads and section links"
   ],
   "introduced": [
-    "Semantic surface and contrast tokens",
-    "Restrained frosted chrome with opaque fallbacks",
-    "Content-width Kanban layout and localized loading, failure and empty states"
+    "Workspace task preview alongside the activity calendar and project directory",
+    "Shared shadcn-vue primitives and responsive navigation",
+    "Grouped Help topics, tutorial steps and article contents",
+    "Shared motion durations and opacity-only reduced-motion feedback"
   ]
 }

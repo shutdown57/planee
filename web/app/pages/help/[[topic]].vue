@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { ArrowDownToLine, CircleHelp, Search } from '@lucide/vue'
+import { ArrowDownToLine, ChevronDown, ChevronRight, CircleHelp, Search } from '@lucide/vue'
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '~/components/ui/breadcrumb'
 import { Button } from '~/components/ui/button'
+import { Card } from '~/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '~/components/ui/collapsible'
 import { Input } from '~/components/ui/input'
+import { Skeleton } from '~/components/ui/skeleton'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { projectPath } from '~/lib/types'
 import { helpAssets, helpGroups, helpPath, helpResourcePath, helpTopics, isHelpTopic, type HelpDocument, type HelpTopic, type HelpBlock } from '~/help/catalog'
 import { searchHelp } from '~/help/search'
@@ -26,14 +31,18 @@ const sections = computed<[string, { title: string; blocks: readonly HelpBlock[]
 )
 const grouped = helpGroups.map(group => ({
   group,
+  id: 'help-group-' + group,
   topics: (Object.keys(helpTopics) as HelpTopic[]).filter(id => helpTopics[id].group === group),
 }))
 const query = computed(() => typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 160) : '')
 const draft = ref(query.value)
 const results = computed(() => content.value ? searchHelp(content.value, query.value) : [])
 const heading = ref<HTMLElement>()
+const contentsOpen = ref(false)
+const topicsOpen = ref(false)
 
 watch(query, value => { draft.value = value })
+watch(() => route.path, () => { contentsOpen.value = false; topicsOpen.value = false })
 useHead(() => ({ title: (article.value?.title || t('help.title')) + ' | Planee' }))
 
 async function search() {
@@ -44,9 +53,10 @@ async function search() {
 
 async function focusLocation() {
   await nextTick()
-  const target = sections.value.some(([id]) => '#' + id === route.hash)
-    ? document.getElementById(route.hash.slice(1))
-    : heading.value
+  const id = route.hash.slice(1)
+  const knownSection = sections.value.some(([sectionId]) => sectionId === id)
+  const knownGroup = route.path === '/help' && !query.value && grouped.some(group => group.id === id)
+  const target = (knownSection || knownGroup ? document.getElementById(id) : undefined) ?? heading.value
   target?.focus({ preventScroll: true })
   target?.scrollIntoView({ block: 'start' })
 }
@@ -145,131 +155,392 @@ const destination = computed(() => {
 
 <template>
   <div class="help-canvas min-h-dvh text-foreground">
-    <a href="#help-main" class="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-10 focus:rounded-lg focus:bg-background focus:p-2">{{ $t('help.skip') }}</a>
-    <header class="frosted-chrome border-b">
-      <div class="mx-auto flex min-h-14 max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-1.5 sm:px-8">
-        <NuxtLink to="/help" class="brand inline-flex min-h-10 items-center gap-2 rounded-sm text-sm focus-visible:outline-ring">
-          <span class="brand-mark"><CircleHelp :size="18" aria-hidden="true" /></span>
-          <span>{{ $t('help.title') }}</span>
-        </NuxtLink>
-        <div class="flex flex-1 items-center justify-end gap-1 sm:gap-2">
-          <Button as-child variant="ghost" size="sm"><NuxtLink to="/">{{ $t('help.backToApp') }}</NuxtLink></Button>
-          <LanguageSwitcher />
+    <a href="#help-main" class="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-30 focus:rounded-lg focus:bg-background focus:p-2">{{ $t('help.skip') }}</a>
+    <header class="frosted-chrome z-20 border-b sm:sticky sm:top-0">
+      <div class="help-frame flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 py-2">
+        <Button as-child variant="ghost" class="min-h-11 px-1 text-base font-semibold">
+          <NuxtLink to="/help">
+            <span class="brand-mark"><CircleHelp :size="18" aria-hidden="true" /></span>
+            <span>{{ $t('help.title') }}</span>
+          </NuxtLink>
+        </Button>
+        <div class="ms-auto flex items-center gap-1 sm:gap-2">
+          <Button as-child variant="ghost" size="sm" class="min-h-11"><NuxtLink to="/">{{ $t('help.backToApp') }}</NuxtLink></Button>
+          <LanguageSwitcher non-modal />
         </div>
       </div>
     </header>
 
-    <main id="help-main" tabindex="-1" class="mx-auto w-full max-w-6xl px-4 pb-14 pt-7 sm:px-8 sm:pt-10">
-      <div v-if="failure" class="space-y-3">
+    <main id="help-main" tabindex="-1" class="help-frame py-7 sm:py-10">
+      <div v-if="failure" class="max-w-2xl space-y-3">
         <FeedbackAlert>{{ $t('errors.generic') }}</FeedbackAlert>
         <Button type="button" variant="outline" @click="loadHelp">{{ $t('ui.tryAgain') }}</Button>
       </div>
-      <p v-else-if="!helpDocument || !content" class="text-muted-foreground" role="status">{{ $t('ui.loadingPlanee') }}</p>
+      <div v-else-if="!helpDocument || !content" class="max-w-2xl space-y-3" role="status">
+        <p class="text-sm text-muted-foreground">{{ $t('ui.loadingPlanee') }}</p>
+        <Skeleton class="h-9 w-52 max-w-full animate-none" />
+        <Skeleton class="h-4 w-96 max-w-full animate-none" />
+      </div>
+
       <template v-else>
-      <div v-if="article || unknown" class="mb-4">
-        <NuxtLink to="/help" class="text-sm font-medium text-primary underline underline-offset-4">{{ $t('help.allTopics') }}</NuxtLink>
-      </div>
-      <div v-if="!article" class="mb-6 max-w-2xl">
-        <h1 ref="heading" tabindex="-1" class="page-title">{{ $t(unknown ? 'help.notFound' : 'help.title') }}</h1>
-        <p class="mt-2 leading-relaxed text-muted-foreground">{{ $t(unknown ? 'help.notFoundBody' : 'help.intro') }}</p>
-      </div>
-      <form class="mb-8 flex max-w-2xl items-center gap-2" :aria-label="$t('help.search')" role="search" @submit.prevent="search">
-        <Input v-model="draft" type="search" dir="auto" maxlength="160" :aria-label="$t('help.search')" :placeholder="$t('help.searchPlaceholder')" class="min-w-0" />
-        <Button type="submit"><Search :size="16" aria-hidden="true" />{{ $t('ui.search') }}</Button>
-      </form>
-
-      <div v-if="article && topicMeta" class="grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_13rem]">
-        <article class="min-w-0 max-w-3xl">
-          <div class="mb-6 border-b pb-6">
-            <p class="mb-2 text-sm font-medium text-muted-foreground">{{ $t('help.kind.' + topicMeta.kind) }}</p>
-            <h1 ref="heading" tabindex="-1" class="page-title">{{ article.title }}</h1>
-            <p class="mt-3 leading-relaxed text-muted-foreground">{{ article.summary }}</p>
-            <Button v-if="destination" as-child variant="outline" class="mt-4"><NuxtLink :to="destination">{{ $t('help.openScreen') }}</NuxtLink></Button>
-          </div>
-
-          <details class="mb-7 rounded-lg border px-4 py-3 lg:hidden">
-            <summary class="cursor-pointer font-medium">{{ $t('help.onThisPage') }}</summary>
-            <ul class="mt-3 space-y-2 text-sm">
-              <li v-for="[id, section] in sections" :key="id"><NuxtLink :to="{ hash: '#' + id }" class="text-primary underline underline-offset-4">{{ section.title }}</NuxtLink></li>
-            </ul>
-          </details>
-
-          <section v-for="[id, section] in sections" :key="id" class="mb-9 space-y-3">
-            <h2 :id="id" tabindex="-1" class="scroll-mt-4 text-xl font-semibold">{{ section.title }}</h2>
-            <template v-for="(block, index) in section.blocks" :key="index">
-              <p v-if="'text' in block" class="leading-relaxed"><HelpInline :text="block.text" /></p>
-              <ol v-else-if="'steps' in block" class="list-decimal space-y-2 ps-6 leading-relaxed">
-                <li v-for="step in block.steps" :key="step"><HelpInline :text="step" /></li>
-              </ol>
-              <ul v-else-if="'list' in block" class="list-disc space-y-2 ps-6 leading-relaxed">
-                <li v-for="item in block.list" :key="item"><HelpInline :text="item" /></li>
-              </ul>
-              <HelpCode v-else-if="'command' in block" :text="helpDocument.commands[block.command]" />
-              <HelpCode v-else-if="'prompt' in block" :text="block.prompt" prompt />
-              <p v-else-if="'asset' in block">
-                <a :href="helpResourcePath + helpAssets[block.asset]" :download="helpAssets[block.asset]" class="inline-flex items-center gap-2 rounded-sm font-medium text-primary underline underline-offset-4">
-                  <ArrowDownToLine :size="16" aria-hidden="true" />{{ $t('help.download', { file: isolate(helpAssets[block.asset]) }) }}
-                </a>
-              </p>
-              <p v-else-if="'link' in block"><NuxtLink :to="block.link.target" class="font-medium text-primary underline underline-offset-4">{{ block.link.label }}</NuxtLink></p>
-              <div v-else-if="'table' in block" class="overflow-auto rounded-lg border">
-                <table class="w-full border-collapse text-start text-sm" :aria-label="section.title">
-                  <thead class="bg-muted"><tr><th v-for="cell in block.table.headings" :key="cell" scope="col" class="p-3 text-start">{{ cell }}</th></tr></thead>
-                  <tbody>
-                    <tr v-for="row in block.table.rows" :key="row[0]" class="border-t align-top">
-                      <th scope="row" class="w-1/3 p-3 text-start font-medium"><HelpInline :text="row[0]!" /></th>
-                      <td v-for="cell in row.slice(1)" :key="cell" class="p-3 leading-relaxed"><HelpInline :text="cell" /></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+        <Breadcrumb v-if="article || unknown" :aria-label="$t('help.help')" class="mb-5">
+          <BreadcrumbList>
+            <BreadcrumbItem><BreadcrumbLink as-child><NuxtLink to="/help">{{ $t('help.allTopics') }}</NuxtLink></BreadcrumbLink></BreadcrumbItem>
+            <template v-if="topicMeta">
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink as-child><NuxtLink :to="{ path: '/help', hash: '#help-group-' + topicMeta.group }">{{ $t('help.group.' + topicMeta.group) }}</NuxtLink></BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem><BreadcrumbPage>{{ article?.title }}</BreadcrumbPage></BreadcrumbItem>
             </template>
-          </section>
+          </BreadcrumbList>
+        </Breadcrumb>
 
-          <nav class="border-t pt-5" :aria-label="$t('help.related')">
-            <h2 class="text-base font-semibold">{{ $t('help.related') }}</h2>
-            <ul class="mt-2 space-y-2">
-              <li v-for="related in topicMeta.related" :key="related"><NuxtLink :to="helpPath(related)" class="text-primary underline underline-offset-4">{{ content[related].title }}</NuxtLink></li>
+        <div class="help-intro">
+          <div class="min-w-0">
+            <h1 ref="heading" tabindex="-1" class="page-title">
+              {{ article?.title ?? $t(unknown ? 'help.notFound' : 'help.title') }}
+            </h1>
+            <p class="mt-3 max-w-[64ch] leading-relaxed text-muted-foreground">
+              {{ article?.summary ?? $t(unknown ? 'help.notFoundBody' : 'help.intro') }}
+            </p>
+            <div v-if="topicMeta" class="mt-4 flex flex-wrap items-center gap-3">
+              <span class="text-sm text-muted-foreground">{{ $t('help.kind.' + topicMeta.kind) }}</span>
+              <Button v-if="destination" as-child variant="outline" class="min-h-11">
+                <NuxtLink :to="destination">{{ $t('help.openScreen') }}</NuxtLink>
+              </Button>
+            </div>
+          </div>
+          <form class="flex min-w-0 items-center gap-2" :aria-label="$t('help.search')" role="search" @submit.prevent="search">
+            <Input v-model="draft" type="search" dir="auto" maxlength="160" :aria-label="$t('help.search')" :aria-description="$t('help.searchPlaceholder')" :placeholder="$t('help.searchArticles')" class="h-11 min-w-0" />
+            <Button type="submit" class="min-h-11 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100" :disabled="route.path === '/help' && !query && !draft.trim()"><Search :size="16" aria-hidden="true" />{{ $t('ui.search') }}</Button>
+          </form>
+        </div>
+
+        <div v-if="article && topicMeta" class="help-article-layout">
+          <article class="min-w-0">
+            <Collapsible v-model:open="contentsOpen" class="group mb-7 overflow-clip rounded-lg border bg-card lg:hidden">
+              <CollapsibleTrigger as-child>
+                <Button variant="ghost" class="h-auto min-h-11 w-full justify-between whitespace-normal px-4 text-start">
+                  {{ $t('help.onThisPage') }}<ChevronDown class="help-disclosure-icon" aria-hidden="true" />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent class="help-disclosure-content" data-motion="fade">
+                <nav :aria-label="$t('help.onThisPage')" class="px-2 pb-2">
+                  <ul>
+                    <li v-for="[id, section] in sections" :key="id">
+                      <Button as-child variant="ghost" class="help-menu-link">
+                        <NuxtLink :to="{ hash: '#' + id }" :aria-current="route.hash === '#' + id ? 'location' : undefined" @click="contentsOpen = false">{{ section.title }}</NuxtLink>
+                      </Button>
+                    </li>
+                  </ul>
+                </nav>
+              </CollapsibleContent>
+            </Collapsible>
+
+            <section v-for="[id, section] in sections" :key="id" class="help-article-section">
+              <h2 :id="id" tabindex="-1" class="help-anchor text-xl font-semibold">{{ section.title }}</h2>
+              <template v-for="(block, index) in section.blocks" :key="index">
+                <p v-if="'text' in block" class="leading-relaxed"><HelpInline :text="block.text" /></p>
+                <ol v-else-if="'steps' in block" class="help-steps">
+                  <li v-for="step in block.steps" :key="step"><HelpInline :text="step" /></li>
+                </ol>
+                <ul v-else-if="'list' in block" class="list-disc space-y-2 ps-6 leading-relaxed">
+                  <li v-for="item in block.list" :key="item"><HelpInline :text="item" /></li>
+                </ul>
+                <HelpCode v-else-if="'command' in block" :text="helpDocument.commands[block.command]" />
+                <HelpCode v-else-if="'prompt' in block" :text="block.prompt" prompt />
+                <p v-else-if="'asset' in block">
+                  <Button as-child variant="outline" class="min-h-11 max-w-full whitespace-normal text-start">
+                    <a :href="helpResourcePath + helpAssets[block.asset]" :download="helpAssets[block.asset]">
+                      <ArrowDownToLine :size="16" aria-hidden="true" />{{ $t('help.download', { file: isolate(helpAssets[block.asset]) }) }}
+                    </a>
+                  </Button>
+                </p>
+                <p v-else-if="'link' in block">
+                  <NuxtLink :to="block.link.target" class="rounded-sm font-medium text-primary underline underline-offset-4">{{ block.link.label }}</NuxtLink>
+                </p>
+                <Card v-else-if="'table' in block" class="min-w-0 py-0 shadow-none">
+                  <Table class="min-w-[28rem]" :aria-label="section.title" :scroll-label="section.title">
+                    <TableHeader class="bg-muted">
+                      <TableRow><TableHead v-for="cell in block.table.headings" :key="cell" class="p-3">{{ cell }}</TableHead></TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow v-for="row in block.table.rows" :key="row[0]" class="align-top">
+                        <TableHead scope="row" class="w-1/3 p-3 align-top"><HelpInline :text="row[0]!" /></TableHead>
+                        <TableCell v-for="cell in row.slice(1)" :key="cell" class="p-3 align-top leading-relaxed"><HelpInline :text="cell" /></TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </Card>
+              </template>
+            </section>
+
+            <nav class="border-t pt-5" :aria-label="$t('help.related')">
+              <h2 class="mb-3 text-base font-semibold">{{ $t('help.related') }}</h2>
+              <Card as="ul" class="divide-y gap-0 py-0 shadow-none">
+                <li v-for="related in topicMeta.related" :key="related">
+                  <Button as-child variant="ghost" class="help-menu-link justify-between px-4">
+                    <NuxtLink :to="helpPath(related)">
+                      <span>{{ content[related].title }}</span><ChevronRight class="rtl:rotate-180" aria-hidden="true" />
+                    </NuxtLink>
+                  </Button>
+                </li>
+              </Card>
+            </nav>
+          </article>
+
+          <nav class="help-contents-rail" :aria-label="$t('help.onThisPage')">
+            <h2 class="mb-2 px-3 text-sm font-semibold">{{ $t('help.onThisPage') }}</h2>
+            <ul>
+              <li v-for="[id, section] in sections" :key="id">
+                <Button as-child variant="ghost" class="help-menu-link">
+                  <NuxtLink :to="{ hash: '#' + id }" :aria-current="route.hash === '#' + id ? 'location' : undefined">{{ section.title }}</NuxtLink>
+                </Button>
+              </li>
             </ul>
           </nav>
-        </article>
-        <nav class="sticky top-5 hidden self-start border-s ps-4 lg:block" :aria-label="$t('help.onThisPage')">
-          <h2 class="mb-3 text-sm font-semibold">{{ $t('help.onThisPage') }}</h2>
-          <ul class="space-y-2 text-sm">
-            <li v-for="[id, section] in sections" :key="id"><NuxtLink :to="{ hash: '#' + id }" class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" :aria-current="route.hash === '#' + id ? 'location' : undefined">{{ section.title }}</NuxtLink></li>
-          </ul>
-        </nav>
-      </div>
+        </div>
 
-      <section v-else-if="query" class="max-w-2xl" aria-labelledby="help-results-heading">
-        <h2 id="help-results-heading" class="text-lg font-semibold">{{ $t('help.results') }}</h2>
-        <p role="status" class="my-2 text-sm text-muted-foreground">{{ results.length ? $t('help.resultCount', { count: n(results.length, 'count') }) : $t('help.noResults') }}</p>
-        <ul v-if="results.length" class="divide-y rounded-lg border">
-          <li v-for="result in results" :key="result.topic">
-            <NuxtLink :to="result.href" class="block p-4 hover:bg-muted/50 focus-visible:bg-muted/50">
-              <span class="block font-medium text-primary underline underline-offset-4">{{ result.title }}</span>
-              <span v-if="result.section" class="mt-1 block text-sm font-medium">{{ result.section }}</span>
-              <span class="mt-1 block text-sm text-muted-foreground">{{ result.summary }}</span>
-            </NuxtLink>
-          </li>
-        </ul>
-        <NuxtLink to="/help" class="mt-4 inline-block text-sm text-primary underline underline-offset-4">{{ $t('help.allTopics') }}</NuxtLink>
-      </section>
+        <div v-else-if="!unknown || query" class="help-topic-layout">
+          <Collapsible v-model:open="topicsOpen" class="help-topic-menu group">
+            <CollapsibleTrigger as-child>
+              <Button variant="ghost" class="min-h-11 w-full justify-between px-4 lg:hidden">
+                {{ $t('help.allTopics') }}<ChevronDown class="help-disclosure-icon" aria-hidden="true" />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent force-mount class="help-disclosure-content help-topic-menu-content" data-motion="fade">
+              <nav :aria-label="$t('help.allTopics')" class="p-2 lg:p-3">
+                <h2 class="mb-2 hidden px-3 text-sm font-semibold lg:block">{{ $t('help.allTopics') }}</h2>
+                <ul>
+                  <li v-for="{ group, id } in grouped" :key="group">
+                    <Button as-child variant="ghost" class="help-menu-link">
+                      <NuxtLink :to="{ path: '/help', query: {}, hash: '#' + id }" :aria-current="route.hash === '#' + id ? 'location' : undefined" @click="topicsOpen = false">
+                        {{ $t('help.group.' + group) }}
+                      </NuxtLink>
+                    </Button>
+                  </li>
+                </ul>
+              </nav>
+            </CollapsibleContent>
+          </Collapsible>
 
-      <div v-else-if="!unknown" class="grid gap-x-9 gap-y-7 md:grid-cols-2">
-        <section v-for="{ group, topics } in grouped" :key="group" class="min-w-0">
-          <h2 class="mb-2 text-lg font-semibold">{{ $t('help.group.' + group) }}</h2>
-          <ul class="divide-y rounded-lg border bg-card">
-            <li v-for="id in topics" :key="id">
-              <NuxtLink :to="helpPath(id)" class="block p-4 hover:bg-muted/50 focus-visible:bg-muted/50">
-                <span class="block font-medium text-primary underline underline-offset-4">{{ content[id].title }}</span>
-                <span class="mt-1 block text-sm leading-relaxed text-muted-foreground">{{ content[id].summary }}</span>
-              </NuxtLink>
-            </li>
-          </ul>
-        </section>
-      </div>
+          <section v-if="query" class="min-w-0" aria-labelledby="help-results-heading">
+            <h2 id="help-results-heading" class="text-xl font-semibold">{{ $t('help.results') }}</h2>
+            <p role="status" class="mt-2 mb-4 text-sm text-muted-foreground">{{ results.length ? $t('help.resultCount', { count: n(results.length, 'count') }) : $t('help.noResults') }}</p>
+            <Card v-if="results.length" as="ul" class="divide-y gap-0 py-0 shadow-none">
+              <li v-for="result in results" :key="result.topic">
+                <Button as-child variant="ghost" class="help-topic-link">
+                  <NuxtLink :to="result.href">
+                    <span class="min-w-0">
+                      <span class="block font-semibold text-foreground">{{ result.title }}</span>
+                      <span v-if="result.section" class="mt-1 block text-primary">{{ result.section }}</span>
+                      <span class="mt-1 block font-normal leading-relaxed text-muted-foreground">{{ result.summary }}</span>
+                    </span>
+                    <ChevronRight class="mt-1 rtl:rotate-180" aria-hidden="true" />
+                  </NuxtLink>
+                </Button>
+              </li>
+            </Card>
+            <Button as-child variant="link" class="mt-3 px-0"><NuxtLink to="/help">{{ $t('help.allTopics') }}</NuxtLink></Button>
+          </section>
+
+          <div v-else class="min-w-0 space-y-7">
+            <section v-for="{ group, id, topics } in grouped" :key="group" class="min-w-0">
+              <h2 :id="id" tabindex="-1" class="help-anchor mb-3 text-lg font-semibold">{{ $t('help.group.' + group) }}</h2>
+              <Card as="ul" class="divide-y gap-0 py-0 shadow-none">
+                <li v-for="item in topics" :key="item">
+                  <Button as-child variant="ghost" class="help-topic-link">
+                    <NuxtLink :to="helpPath(item)">
+                      <span class="min-w-0">
+                        <span class="block font-semibold text-foreground">{{ content[item].title }}</span>
+                        <span class="mt-1 block font-normal leading-relaxed text-muted-foreground">{{ content[item].summary }}</span>
+                      </span>
+                      <ChevronRight class="mt-1 rtl:rotate-180" aria-hidden="true" />
+                    </NuxtLink>
+                  </Button>
+                </li>
+              </Card>
+            </section>
+          </div>
+        </div>
       </template>
     </main>
   </div>
 </template>
+
+<style scoped>
+.help-frame {
+  inline-size: 100%;
+  max-inline-size: 76rem;
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+}
+
+.help-intro {
+  display: grid;
+  gap: 1rem 2rem;
+  align-items: end;
+  margin-block-end: 1.75rem;
+  padding-block-end: 1.5rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.help-anchor,
+.page-title {
+  scroll-margin-block-start: 1rem;
+}
+
+.help-article-layout,
+.help-topic-layout {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1rem 2rem;
+}
+
+.help-article-section {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  margin-block-end: 2rem;
+  padding-block-end: 2rem;
+  border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.help-article-section:last-of-type {
+  margin-block-end: 0;
+  border-block-end: 0;
+}
+
+.help-steps {
+  list-style-type: decimal;
+  padding-inline: 2.5rem 1rem;
+  border-inline-start: 2px solid var(--ring);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  line-height: 1.6;
+}
+
+.help-steps > li {
+  padding-block: 0.75rem;
+  padding-inline-start: 0.25rem;
+}
+
+.help-steps > li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.help-steps > li::marker {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.help-menu-link {
+  justify-content: flex-start;
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 2.75rem;
+  padding-inline: 0.75rem;
+  padding-block: 0.5rem;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.help-menu-link[aria-current='location'] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.help-topic-link {
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: 2.75rem;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-block: 0.875rem;
+  padding-inline: 1rem;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.help-topic-menu {
+  min-inline-size: 0;
+  align-self: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.help-topic-menu-content[data-state='closed'] {
+  display: none;
+}
+
+.help-contents-rail {
+  display: none;
+}
+
+.help-disclosure-content[data-state='open'] {
+  animation: help-content-appear var(--motion-disclosure) var(--motion-ease-out);
+}
+
+.help-disclosure-icon {
+  transition: transform var(--motion-disclosure) var(--motion-ease-out);
+}
+
+[data-state='open'] > .help-disclosure-icon {
+  transform: rotate(180deg);
+}
+
+@keyframes help-content-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (min-width: 40rem) {
+  .help-anchor,
+  .page-title {
+    scroll-margin-block-start: 5.5rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .help-intro {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 28rem);
+  }
+
+  .help-article-layout {
+    grid-template-columns: minmax(0, 48rem) minmax(19rem, 1fr);
+  }
+
+  .help-topic-layout {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+
+  .help-contents-rail,
+  .help-topic-menu {
+    position: sticky;
+    inset-block-start: 5rem;
+    align-self: start;
+  }
+
+  .help-contents-rail {
+    display: block;
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: 0.5rem;
+  }
+
+  .help-topic-menu-content[data-state='closed'] {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-disclosure-icon {
+    transition: none;
+  }
+}
+</style>

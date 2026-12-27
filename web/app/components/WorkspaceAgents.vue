@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { Button } from '~/components/ui/button'
-import { Card } from '~/components/ui/card'
+import { Card, CardContent } from '~/components/ui/card'
+import { Checkbox } from '~/components/ui/checkbox'
 import { Field, FieldLabel } from '~/components/ui/field'
 import { Input } from '~/components/ui/input'
+import { Item } from '~/components/ui/item'
+import { Label } from '~/components/ui/label'
+import { Skeleton } from '~/components/ui/skeleton'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '~/components/ui/alert-dialog'
 
 interface AgentAccount {
@@ -32,16 +36,16 @@ async function load() {
   ready.value = true
 }
 
-async function run(action: () => Promise<void>) {
+async function run(action?: () => Promise<void>) {
   busy.value = true
   error.value = ''
   token.value = ''
   copied.value = false
-  try { await action(); await load() }
+  try { await action?.(); await load() }
   catch (err) { error.value = errorKey(err) }
   finally { busy.value = false }
 }
-onMounted(() => { void run(async () => {}) })
+onMounted(() => { void run() })
 
 function create() {
   return run(async () => {
@@ -52,10 +56,9 @@ function create() {
   })
 }
 
-function changeCreation(agent: AgentAccount, event: Event) {
-  const input = event.target as HTMLInputElement
+function changeCreation(agent: AgentAccount, checked: boolean | 'indeterminate') {
   const previous = agent.create_projects
-  agent.create_projects = input.checked
+  agent.create_projects = checked === true
   return run(async () => {
     try {
       await api(props.base + '/agents/' + agent.id, {
@@ -97,17 +100,21 @@ async function copyToken() {
       <h2 class="text-base font-semibold">{{ $t('agents.title') }}</h2>
       <ContextHelp topic="agents" section="provision" />
     </div>
-    <form class="flex flex-wrap items-end gap-3" @submit.prevent="create">
-      <Field class="min-w-40 flex-1 gap-2">
-        <FieldLabel for="agent-name">{{ $t('agents.name') }}</FieldLabel>
-        <Input id="agent-name" v-model="name" dir="auto" maxlength="120" required />
-      </Field>
-      <label class="flex min-h-9 items-center gap-2 text-sm">
-        <input v-model="createProjects" type="checkbox" class="size-4 accent-primary" />
-        {{ $t('agents.allowCreation') }}
-      </label>
-      <Button :disabled="busy || !ready" type="submit">{{ $t('agents.add') }}</Button>
-    </form>
+    <Card class="gap-0 py-0 shadow-none">
+      <CardContent class="p-4">
+        <form class="flex flex-wrap items-end gap-x-4 gap-y-2" @submit.prevent="create">
+          <Field class="min-w-0 flex-[1_1_12rem] gap-2">
+            <FieldLabel for="agent-name">{{ $t('agents.name') }}</FieldLabel>
+            <Input id="agent-name" v-model="name" dir="auto" maxlength="120" class="min-h-11" required />
+          </Field>
+          <div class="flex min-h-11 items-center gap-2">
+            <Checkbox id="new-agent-creation" v-model="createProjects" />
+            <Label for="new-agent-creation" class="min-h-11 cursor-pointer">{{ $t('agents.allowCreation') }}</Label>
+          </div>
+          <Button :disabled="busy || !ready" type="submit">{{ $t('agents.add') }}</Button>
+        </form>
+      </CardContent>
+    </Card>
     <FeedbackAlert v-if="error">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
     <Card v-if="token" class="gap-2 p-4">
       <Field class="gap-2">
@@ -120,23 +127,29 @@ async function copyToken() {
         <Button size="sm" variant="ghost" @click="token = ''">{{ $t('agents.hide') }}</Button>
       </div>
     </Card>
-    <Card v-if="agents.length" as="ul" class="divide-y block gap-0 py-0 shadow-none">
-      <li v-for="agent in agents" :key="agent.id" class="flex flex-wrap items-center gap-2 p-3">
-        <div class="min-w-0 flex-1">
-          <p class="break-words text-sm font-medium"><bdi>{{ agent.name }}</bdi></p>
+    <Card v-if="!ready && !error" class="gap-3 p-4 shadow-none" role="status">
+      <span class="text-sm text-muted-foreground">{{ $t('agents.loading') }}</span>
+      <Skeleton aria-hidden="true" class="h-10 w-full motion-reduce:animate-none" />
+    </Card>
+    <Button v-else-if="!ready" variant="outline" @click="run()">{{ $t('ui.tryAgain') }}</Button>
+    <EmptyState v-else-if="!agents.length" :title="$t('agents.empty')" />
+    <Card v-else as="ul" class="divide-y block gap-0 py-0 shadow-none">
+      <Item v-for="agent in agents" :key="agent.id" as="li" class="flex-wrap rounded-none">
+        <div class="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
+          <p class="text-sm font-medium"><bdi>{{ agent.name }}</bdi></p>
           <p class="text-xs text-muted-foreground">
             {{ !agent.workspace_member ? $t('agents.removed') : agent.expires_at ? $t('agents.tokenExpiry', { date: timestampLabel(agent.expires_at) }) : $t('agents.noToken') }}
           </p>
         </div>
-        <label v-if="agent.workspace_member" class="flex items-center gap-2 text-sm">
-          <input type="checkbox" :checked="agent.create_projects" :disabled="busy" class="size-4 accent-primary" @change="changeCreation(agent, $event)" />
-          {{ $t('agents.allowCreation') }}
-        </label>
+        <div v-if="agent.workspace_member" class="flex min-h-11 items-center gap-2">
+          <Checkbox :id="'agent-creation-' + agent.id" :model-value="agent.create_projects" :disabled="busy" @update:model-value="changeCreation(agent, $event)" />
+          <Label :for="'agent-creation-' + agent.id" class="min-h-11 cursor-pointer">{{ $t('agents.allowCreation') }}</Label>
+        </div>
         <Button v-if="agent.workspace_member" variant="outline" size="sm" :disabled="busy" @click="changeToken(agent, false)">
           {{ $t(agent.expires_at ? 'agents.rotate' : 'agents.issue') }}
         </Button>
         <Button v-if="agent.expires_at" variant="ghost" size="sm" :disabled="busy" @click="changeToken(agent, true)">{{ $t('agents.revoke') }}</Button>
-      </li>
+      </Item>
     </Card>
     <AlertDialog v-model:open="confirming">
       <AlertDialogContent>

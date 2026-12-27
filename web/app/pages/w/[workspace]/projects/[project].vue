@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { Card } from '~/components/ui/card'
+import { Card, CardContent, CardHeader } from '~/components/ui/card'
 import { Field, FieldLabel } from '~/components/ui/field'
-import { Archive, ChartGantt, Clock, LayoutGrid, List, MessageSquare, Plus, Users } from '@lucide/vue'
+import { Archive, ChartGantt, Clock, FolderKanban, LayoutGrid, List, MessageSquare, Plus, Users } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { Skeleton } from '~/components/ui/skeleton'
 import { sortDirections, sortTasks, type SortDirection, type TaskSort } from '~/lib/taskSort'
 import { priorities, stages, type Person, type Project, type ProjectTasks, type Task, type Conversation } from '~/lib/types'
 
@@ -297,28 +298,45 @@ async function saveSettings(archived = settings.archived) {
 
 <template>
   <div class="page-content project-page" :data-bounded="boundedView ? '' : undefined">
-    <p v-if="loading" class="loading-panel" role="status">{{ $t('ui.loadingProject') }}</p>
+    <div v-if="loading" class="space-y-4" role="status">
+      <span class="sr-only">{{ $t('ui.loadingProject') }}</span>
+      <Skeleton class="h-8 w-full max-w-64" />
+      <Skeleton class="h-10 w-full max-w-md" />
+      <div aria-hidden="true" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Skeleton v-for="lane in 4" :key="lane" class="h-40" />
+      </div>
+    </div>
     <LoadFailure v-else-if="failure" :error="failure" @retry="attempt++" />
     <template v-else-if="project">
-      <div class="page-heading">
-        <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 class="page-title break-words"><bdi>{{ project.name }}</bdi></h1><Badge v-if="project.archived" variant="secondary">{{ $t('ui.archived') }}</Badge></div><p v-if="project.description" class="page-subtitle whitespace-pre-wrap"><bdi>{{ project.description }}</bdi></p><p v-if="lead" class="page-subtitle">{{ $t('agents.projectLead') }} · <bdi>{{ lead.name }}</bdi></p></div>
+      <header class="page-heading project-heading">
+        <div class="min-w-0 space-y-1.5">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 class="page-title break-words"><bdi>{{ project.name }}</bdi></h1>
+            <Badge v-if="project.archived" variant="secondary"><Archive aria-hidden="true" />{{ $t('ui.archived') }}</Badge>
+          </div>
+          <p v-if="project.description" class="page-subtitle mt-0 whitespace-pre-wrap"><bdi>{{ project.description }}</bdi></p>
+          <dl v-if="lead" class="flex flex-wrap items-baseline gap-x-2 text-sm">
+            <dt class="text-muted-foreground">{{ $t('agents.projectLead') }}</dt>
+            <dd class="min-w-0 break-words font-medium"><bdi>{{ lead.name }}</bdi></dd>
+          </dl>
+        </div>
         <Button v-if="!readonly" class="primary-action" @click="create()"><Plus :size="17" aria-hidden="true" /> {{ $t('ui.newTask') }}</Button>
-      </div>
+      </header>
       <Tabs :model-value="activeView" :class="boundedView ? 'project-tabs gap-3' : 'mb-5'" @update:model-value="changeView">
         <div class="project-viewbar">
-          <TabsList class="h-auto w-fit max-w-full flex-wrap justify-start">
-          <TabsTrigger value="board"><LayoutGrid :size="15" aria-hidden="true" /> {{ $t('ui.kanban') }}</TabsTrigger>
-          <TabsTrigger value="gantt"><ChartGantt :size="15" aria-hidden="true" /> {{ $t('ui.gantt') }}</TabsTrigger>
-          <TabsTrigger value="list"><List :size="15" aria-hidden="true" /> {{ $t('ui.list') }}</TabsTrigger>
-          <TabsTrigger value="aging"><Clock :size="15" aria-hidden="true" /> {{ $t('ui.agingWork') }}</TabsTrigger>
-          <TabsTrigger value="chat"><MessageSquare :size="15" aria-hidden="true" /> {{ $t('ui.chat') }}</TabsTrigger>
-          <TabsTrigger value="people"><Users :size="15" aria-hidden="true" /> {{ $t('ui.people') }}</TabsTrigger>
+          <TabsList class="project-view-tabs h-auto w-fit max-w-full flex-wrap justify-start gap-1 bg-transparent p-0">
+            <TabsTrigger value="board"><LayoutGrid :size="15" aria-hidden="true" /> {{ $t('ui.kanban') }}</TabsTrigger>
+            <TabsTrigger value="gantt"><ChartGantt :size="15" aria-hidden="true" /> {{ $t('ui.gantt') }}</TabsTrigger>
+            <TabsTrigger value="list"><List :size="15" aria-hidden="true" /> {{ $t('ui.list') }}</TabsTrigger>
+            <TabsTrigger value="aging"><Clock :size="15" aria-hidden="true" /> {{ $t('ui.agingWork') }}</TabsTrigger>
+            <TabsTrigger value="chat"><MessageSquare :size="15" aria-hidden="true" /> {{ $t('ui.chat') }}</TabsTrigger>
+            <TabsTrigger value="people"><Users :size="15" aria-hidden="true" /> {{ $t('ui.people') }}</TabsTrigger>
           </TabsList>
           <ContextHelp class="project-context-help" :topic="helpTopic" :section="helpSection" />
         </div>
         <TabsContent :value="activeView" :class="boundedView ? 'project-tab-content' : 'mt-3'">
       <FeedbackAlert v-if="error" class="mb-4">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
-      <div v-if="activeView === 'board' || activeView === 'list'" class="project-filters">
+      <div v-if="activeView === 'board' || activeView === 'list'" class="project-filters project-filterbar">
         <Select v-model="assignee"><SelectTrigger :aria-label="$t('ui.filterByAssignee')" class="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allAssignees') }}</SelectItem><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent></Select>
         <Select v-model="priority"><SelectTrigger :aria-label="$t('ui.filterByPriority')" class="w-36 capitalize"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allPriorities') }}</SelectItem><SelectItem v-for="item in priorities" :key="item" :value="item" class="capitalize">{{ $t('priority.' + item) }}</SelectItem></SelectContent></Select>
         <Select v-if="labels.length" v-model="label"><SelectTrigger :aria-label="$t('ui.filterByLabel')" class="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allLabels') }}</SelectItem><SelectItem v-for="item in labels" :key="item" :value="'label:' + item">{{ item }}</SelectItem></SelectContent></Select>
@@ -338,25 +356,31 @@ async function saveSettings(archived = settings.archived) {
       <section v-else-if="activeView === 'list'" class="project-task-list" :aria-label="$t('ui.projectTasks')">
         <EmptyState v-if="!listTasks.length" :title="$t(showArchived ? 'ui.noArchivedTasks' : 'ui.noMatchingTasks')"><template #icon><List /></template></EmptyState>
         <Card as="ul" v-else class="project-scroll min-h-0 flex-1 divide-y block gap-0 overflow-y-auto py-0 shadow-none" tabindex="0" :aria-label="$t('ui.projectTasks')">
-          <li v-for="task in listTasks" :key="task.id" class="flex flex-wrap items-center gap-2 px-4 py-3">
-            <Button variant="link" class="h-auto min-w-0 flex-1 justify-start whitespace-normal p-0 text-start text-card-foreground" type="button" @click="edit(task.id)"><bdi class="task-title min-w-0">{{ task.title }}</bdi></Button>
-            <span class="text-xs font-medium [color:var(--item-status)]" :class="stages.find(stage => stage.id === task.status)?.color">{{ $t('status.' + task.status) }}</span>
-            <span v-if="task.finish_date" class="text-xs text-muted-foreground">{{ dateLabel(task.finish_date) }}</span>
+          <li v-for="task in listTasks" :key="task.id" class="project-task-row flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
+            <Button variant="link" class="h-auto min-h-9 min-w-0 flex-1 justify-start whitespace-normal p-0 text-start text-card-foreground" type="button" @click="edit(task.id)"><bdi class="task-title min-w-0">{{ task.title }}</bdi></Button>
+            <div class="flex max-w-full flex-wrap items-center gap-2">
+              <Badge variant="outline" class="project-status [color:var(--item-status)]" :class="stages.find(stage => stage.id === task.status)?.color">{{ $t('status.' + task.status) }}</Badge>
+              <time v-if="task.finish_date" :datetime="task.finish_date" class="text-xs text-muted-foreground tabular-nums">{{ dateLabel(task.finish_date) }}</time>
+            </div>
           </li>
         </Card>
       </section>
       <ChatThread v-else-if="activeView === 'chat' && chatId" :key="chatId" :workspace="wid" :conversation="chatId" :title="project.name" :readonly="readonly" />
       <section v-else-if="activeView === 'people'" class="max-w-3xl space-y-7">
         <MembershipPanel :base="base" scope="project" :role="project.role || 'contributor'" :revision="observedRevision" @changed="refreshPeopleAndLead" />
-        <Field v-if="project.role === 'manager' && !readonly" class="max-w-60 gap-2">
-          <FieldLabel for="project-lead">{{ $t('agents.projectLead') }}</FieldLabel>
-          <Select :model-value="project.lead_id || 'none'" :disabled="leadBusy" @update:model-value="saveLead">
-            <SelectTrigger id="project-lead"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent>
-          </Select>
-        </Field>
-        <form v-if="project.role === 'manager'" class="space-y-3 border-t pt-6" @submit.prevent="saveSettings()">
-          <h2 class="min-w-0 break-words text-base font-semibold">{{ $t('ui.projectSettings') }}</h2>
+        <Card v-if="project.role === 'manager'" as="section" class="gap-4 shadow-none">
+          <CardHeader>
+            <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold"><FolderKanban :size="17" aria-hidden="true" />{{ $t('ui.projectSettings') }}</h2>
+          </CardHeader>
+          <CardContent>
+          <Field v-if="!readonly" class="mb-4 max-w-72 gap-2">
+            <FieldLabel for="project-lead">{{ $t('agents.projectLead') }}</FieldLabel>
+            <Select :model-value="project.lead_id || 'none'" :disabled="leadBusy" @update:model-value="saveLead">
+              <SelectTrigger id="project-lead" class="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent>
+            </Select>
+          </Field>
+          <form class="space-y-4" @submit.prevent="saveSettings()">
           <FeedbackAlert v-if="settingsError && !(settingsStale && settingsError === 'errors.projectConflict')">{{ $t(settingsError, $t('errors.generic')) }}</FeedbackAlert>
           <Field class="gap-2"><FieldLabel for="edit-project-name">{{ $t('ui.projectName') }}</FieldLabel><Input dir="auto" id="edit-project-name" v-model="settings.name" :disabled="settingsBusy" required /></Field>
           <Field class="gap-2"><FieldLabel for="edit-project-description">{{ $t('ui.description') }}</FieldLabel><Textarea dir="auto" id="edit-project-description" v-model="settings.description" :disabled="settingsBusy" /></Field>
@@ -365,7 +389,9 @@ async function saveSettings(archived = settings.archived) {
             <Button type="button" variant="outline" :disabled="settingsBusy" @click="adoptSettings(project); settingsError = ''">{{ $t('ui.loadSavedProject') }}</Button>
           </div>
           <div class="flex flex-wrap gap-2"><Button type="submit" :disabled="settingsBusy || settingsStale">{{ $t('ui.saveSettings') }}</Button><Button type="button" variant="outline" :disabled="settingsBusy || settingsStale" @click="saveSettings(!settings.archived)">{{ settings.archived ? $t('ui.restoreProject') : $t('ui.archiveProject') }}</Button></div>
-        </form>
+          </form>
+          </CardContent>
+        </Card>
       </section>
       <template v-else-if="activeView === 'chat'">
         <p v-if="chatStatus === 'loading'" class="loading-panel" role="status">{{ $t('ui.loadingProjectChat') }}</p>
@@ -384,4 +410,52 @@ async function saveSettings(archived = settings.archived) {
 
 <style scoped>
 h2 { overflow-wrap: anywhere; text-wrap: balance; }
+
+.project-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.project-viewbar { border-block-end: 1px solid var(--border); }
+
+.project-view-tabs :deep([data-slot="tabs-trigger"]) {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-block-end: 2px solid transparent;
+  box-shadow: none;
+  transition: none;
+}
+
+.project-view-tabs :deep([data-state="active"]) {
+  background: var(--accent);
+  border-block-end-color: var(--primary);
+  color: var(--accent-foreground);
+}
+
+.project-filterbar { padding-block-start: .25rem; }
+.project-task-row:focus-within { background: var(--accent); }
+.project-status { border-color: var(--border); }
+
+@container project (width < 36rem) {
+  .project-heading { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .project-view-tabs { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .project-view-tabs :deep([data-slot="tabs-trigger"]) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    justify-content: start;
+    text-align: start;
+    padding-inline: .375rem;
+  }
+}
+
+@container project (width < 29rem) {
+  .project-view-tabs :deep([data-slot="tabs-trigger"]) {
+    font-size: .8125rem;
+    white-space: nowrap;
+  }
+  .project-view-tabs :deep([data-slot="tabs-trigger"] svg) { display: none; }
+}
+
+@container project (width < 22rem) {
+  .project-view-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 </style>

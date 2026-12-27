@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { Field, FieldLabel, FieldError } from '~/components/ui/field'
-import { Card } from '~/components/ui/card'
+import { Card, CardContent } from '~/components/ui/card'
+import { Checkbox } from '~/components/ui/checkbox'
+import { Item } from '~/components/ui/item'
+import { Label } from '~/components/ui/label'
+import { Skeleton } from '~/components/ui/skeleton'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '~/components/ui/alert-dialog'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
-import { MailPlus } from '@lucide/vue'
+import { ChevronDown, MailPlus } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '~/components/ui/dialog'
 import { Input } from '~/components/ui/input'
@@ -53,6 +57,7 @@ async function saveGrants() {
 const invites = ref<Invitation[]>([])
 const audit = ref<{ id: number; actor_name?: string; action: string; subject: string; created_at: string }[]>([])
 const showAudit = ref(false)
+const historyId = useId()
 const recoverable = ref<string[]>([])
 const open = ref(false)
 const busy = ref(false)
@@ -199,6 +204,7 @@ function canRemove(person: Person) {
       </Dialog>
     </header>
     <FeedbackAlert v-if="error && !open">{{ $t(error, $t('errors.generic')) }}</FeedbackAlert>
+    <Button v-if="error && !open && !people.length && !loading" type="button" variant="outline" size="sm" @click="error = ''; load()">{{ $t('ui.tryAgain') }}</Button>
     <p v-if="message" class="text-sm text-muted-foreground" role="status">{{ $t(message) }}</p>
     <Card v-if="inviteLink" class="gap-2 p-4">
       <Field class="gap-2">
@@ -207,21 +213,30 @@ function canRemove(person: Person) {
       </Field>
       <Button size="sm" variant="outline" class="self-start" @click="copyInvite">{{ $t(copied ? 'agents.copied' : 'ui.copyLink') }}</Button>
     </Card>
-    <div v-if="loading" class="text-sm text-muted-foreground" role="status">{{ $t('ui.loadingPeople') }}</div>
-    <Card as="ul" v-else class="divide-y block gap-0 py-0 shadow-none">
-      <li v-for="person in people" :key="person.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
-        <Avatar class="size-8" aria-hidden="true"><AvatarFallback class="bg-accent text-xs font-semibold text-accent-foreground">{{ person.name.slice(0, 2).toUpperCase() }}</AvatarFallback></Avatar>
-        <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium"><bdi>{{ person.name }}</bdi></p><p class="truncate text-xs text-muted-foreground"><bdi>{{ person.kind === 'agent' ? $t('agents.account') : person.email }}</bdi></p></div>
+    <Card v-if="loading" class="gap-3 p-4 shadow-none" role="status">
+      <span class="text-sm text-muted-foreground">{{ $t('ui.loadingPeople') }}</span>
+      <Skeleton v-for="row in 3" :key="row" class="h-10 w-full motion-reduce:animate-none" aria-hidden="true" />
+    </Card>
+    <EmptyState v-else-if="!error && !people.length" :title="$t('ui.noneYet')" />
+    <Card as="ul" v-else-if="people.length" class="divide-y block gap-0 py-0 shadow-none">
+      <Item v-for="person in people" :key="person.id" as="li" class="flex-wrap rounded-none">
+        <div class="flex min-w-0 flex-[1_1_13rem] items-center gap-3">
+          <Avatar class="size-9 shrink-0" aria-hidden="true"><AvatarFallback class="bg-accent text-xs font-semibold text-accent-foreground">{{ person.name.slice(0, 2).toUpperCase() }}</AvatarFallback></Avatar>
+          <div class="min-w-0 [overflow-wrap:anywhere]">
+            <p class="text-sm font-medium"><bdi>{{ person.name }}</bdi></p>
+            <p class="mt-0.5 text-xs text-muted-foreground"><bdi>{{ person.kind === 'agent' ? $t('agents.account') : person.email }}</bdi></p>
+          </div>
+        </div>
         <Select v-if="canRole && person.role !== 'owner' && (scope === 'project' || person.kind !== 'agent')" :model-value="person.role" :disabled="busy" @update:model-value="changeRole(person, $event)">
-          <SelectTrigger :aria-label="$t('ui.personRole', { name: isolate(person.name) })" class="w-32"><SelectValue /></SelectTrigger>
+          <SelectTrigger :aria-label="$t('ui.personRole', { name: isolate(person.name) })" class="max-w-full min-w-28"><SelectValue /></SelectTrigger>
           <SelectContent v-if="scope === 'workspace'"><SelectItem value="admin">{{ $t('ui.admin') }}</SelectItem><SelectItem value="member">{{ $t('ui.member') }}</SelectItem></SelectContent>
           <SelectContent v-else><SelectItem value="manager">{{ $t('ui.manager') }}</SelectItem><SelectItem value="contributor">{{ $t('ui.contributor') }}</SelectItem></SelectContent>
         </Select>
-        <Badge v-else variant="secondary" class="capitalize">{{ roleText(person.role) }}</Badge>
+        <Badge v-else variant="secondary">{{ roleText(person.role) }}</Badge>
         <Button v-if="scope === 'project' && canRole && person.kind === 'agent'" variant="outline" size="sm" :disabled="busy" :aria-label="$t('agents.grantsFor', { name: isolate(person.name) })" @click="editGrants(person)">{{ $t('agents.grants') }}</Button>
         <Button v-if="canRemove(person)" variant="ghost" size="sm" :disabled="busy" @click="confirmAction($t('ui.removePerson', { name: isolate(person.name) }), $t(scope === 'project' ? 'ui.removeProjectAccess' : 'ui.removeWorkspaceAccess'), () => api(base + '/people/' + person.id, { method: 'DELETE' }))">{{ $t('ui.remove') }}</Button>
         <Button v-if="scope === 'workspace' && canRole && hasWorkspaceOwner && person.role !== 'owner' && person.kind !== 'agent' && person.id !== user?.id" variant="ghost" size="sm" :disabled="busy" @click="transferOwnership(person)">{{ $t('ui.transferOwnershipConfirm') }}</Button>
-      </li>
+      </Item>
     </Card>
     <Dialog v-model:open="grantsOpen">
       <DialogContent>
@@ -230,36 +245,46 @@ function canRemove(person: Person) {
           <DialogDescription>{{ $t('agents.grantsDescription') }}</DialogDescription>
         </DialogHeader>
         <form class="space-y-3" @submit.prevent="saveGrants">
-          <div v-for="grant in grantOptions" :key="grant" class="flex items-center gap-2">
-            <input :id="'agent-grant-' + grant" type="checkbox" class="size-4 accent-primary" :checked="selectedGrants.includes(grant)" @change="toggleGrant(grant, ($event.target as HTMLInputElement).checked)" />
-            <label :for="'agent-grant-' + grant" class="text-sm">{{ $t('agents.projectGrants.' + grant) }}</label>
+          <div v-for="grant in grantOptions" :key="grant" class="flex min-h-11 items-center gap-3 rounded-md border px-3">
+            <Checkbox :id="'agent-grant-' + grant" :model-value="selectedGrants.includes(grant)" @update:model-value="toggleGrant(grant, $event)" />
+            <Label :for="'agent-grant-' + grant" class="min-h-11 flex-1 cursor-pointer">{{ $t('agents.projectGrants.' + grant) }}</Label>
           </div>
           <Button type="submit" :disabled="busy">{{ $t('ui.saveSettings') }}</Button>
         </form>
       </DialogContent>
     </Dialog>
-    <form v-if="availableAgents.length" class="flex flex-wrap items-end gap-2" @submit.prevent="grantAgent">
-      <Field class="gap-2">
-        <FieldLabel for="project-agent">{{ $t('agents.account') }}</FieldLabel>
-        <Select v-model="selectedAgent">
-          <SelectTrigger id="project-agent" class="min-w-36"><SelectValue :placeholder="$t('agents.choose')" /></SelectTrigger>
-          <SelectContent><SelectItem v-for="agent in availableAgents" :key="agent.id" :value="agent.id"><bdi>{{ agent.name }}</bdi></SelectItem></SelectContent>
-        </Select>
-      </Field>
-      <Field class="gap-2">
-        <FieldLabel for="project-agent-role">{{ $t('ui.projectRole') }}</FieldLabel>
-        <Select v-model="agentRole">
-          <SelectTrigger id="project-agent-role"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="contributor">{{ $t('ui.contributor') }}</SelectItem><SelectItem value="manager">{{ $t('ui.manager') }}</SelectItem></SelectContent>
-        </Select>
-      </Field>
-      <Button type="submit" :disabled="busy || !selectedAgent" size="sm" variant="outline">{{ $t('agents.grant') }}</Button>
-    </form>
+    <Card v-if="availableAgents.length" class="gap-0 py-0 shadow-none">
+      <CardContent class="p-4">
+        <form class="flex flex-wrap items-end gap-3" @submit.prevent="grantAgent">
+          <Field class="min-w-0 flex-[1_1_12rem] gap-2">
+            <FieldLabel for="project-agent">{{ $t('agents.account') }}</FieldLabel>
+            <Select v-model="selectedAgent">
+              <SelectTrigger id="project-agent" class="w-full"><SelectValue :placeholder="$t('agents.choose')" /></SelectTrigger>
+              <SelectContent><SelectItem v-for="agent in availableAgents" :key="agent.id" :value="agent.id"><bdi>{{ agent.name }}</bdi></SelectItem></SelectContent>
+            </Select>
+          </Field>
+          <Field class="w-auto min-w-0 flex-[0_1_10rem] gap-2">
+            <FieldLabel for="project-agent-role">{{ $t('ui.projectRole') }}</FieldLabel>
+            <Select v-model="agentRole">
+              <SelectTrigger id="project-agent-role"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="contributor">{{ $t('ui.contributor') }}</SelectItem><SelectItem value="manager">{{ $t('ui.manager') }}</SelectItem></SelectContent>
+            </Select>
+          </Field>
+          <Button type="submit" :disabled="busy || !selectedAgent" size="sm" variant="outline">{{ $t('agents.grant') }}</Button>
+        </form>
+      </CardContent>
+    </Card>
     <section v-if="canInvite && invites.length" class="space-y-2">
       <h3 class="text-sm font-semibold">{{ $t('ui.pendingInvitations') }}</h3>
       <Card as="ul" class="divide-y block gap-0 py-0 shadow-none">
         <li v-for="invite in invites" :key="invite.id" class="flex flex-wrap items-center gap-2 p-3">
-          <div class="min-w-0 flex-1"><p class="truncate text-sm">{{ invite.email }}</p><p class="text-xs capitalize text-muted-foreground">{{ roleText(invite.role) }} · {{ timestampLabel(invite.expires_at) }}</p></div>
+          <div class="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
+            <p class="text-sm"><bdi>{{ invite.email }}</bdi></p>
+            <p class="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span>{{ roleText(invite.role) }}</span>
+              <time :datetime="invite.expires_at">{{ timestampLabel(invite.expires_at) }}</time>
+            </p>
+          </div>
           <Button variant="outline" size="sm" :disabled="busy" @click="run(async () => report(await api<InvitationResult>(base + '/invites/' + invite.id + '/resend', { method: 'POST' })))">{{ $t('ui.resend') }}</Button>
           <Button variant="ghost" size="sm" :disabled="busy" @click="confirmAction($t('ui.revokeInvitation'), $t('ui.revokeFor', { email: isolate(invite.email) }), () => api(base + '/invites/' + invite.id, { method: 'DELETE' }))">{{ $t('ui.revoke') }}</Button>
         </li>
@@ -270,8 +295,11 @@ function canRemove(person: Person) {
       <Card as="ul" class="divide-y block gap-0 py-0 shadow-none"><li v-for="id in recoverable" :key="id" class="flex flex-wrap items-center justify-between gap-2 p-3"><code class="text-xs">{{ id }}</code><Button variant="outline" size="sm" @click="recoveryProject = id; error = ''; open = true">{{ $t('ui.inviteManager') }}</Button></li></Card>
     </section>
     <div v-if="canInvite">
-      <Button variant="outline" size="sm" @click="loadAudit()">{{ showAudit ? $t('ui.hideAccessHistory') : $t('ui.accessHistory') }}</Button>
-      <Card as="ul" v-if="showAudit" class="mt-2 divide-y block gap-0 py-0 shadow-none">
+      <Button variant="outline" size="sm" :aria-expanded="showAudit" :aria-controls="showAudit ? historyId : undefined" @click="loadAudit()">
+        {{ showAudit ? $t('ui.hideAccessHistory') : $t('ui.accessHistory') }}
+        <ChevronDown aria-hidden="true" class="history-chevron" :data-expanded="showAudit" />
+      </Button>
+      <Card as="ul" v-if="showAudit" :id="historyId" class="mt-2 divide-y block gap-0 py-0 shadow-none">
         <li v-for="item in audit" :key="item.id" class="flex flex-wrap justify-between gap-2 px-3 py-2 text-sm"><span class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 break-words"><span class="font-medium">{{ auditText(item.action) }}</span><bdi class="min-w-0">{{ item.subject }}</bdi><bdi v-if="item.actor_name" class="min-w-0 text-muted-foreground">{{ item.actor_name }}</bdi></span><span class="text-xs text-muted-foreground">{{ timestampLabel(item.created_at) }}</span></li>
         <li v-if="!audit.length" class="p-3 text-sm text-muted-foreground">{{ $t('ui.noAccessChangesYet') }}</li>
       </Card>
@@ -287,3 +315,11 @@ function canRemove(person: Person) {
     </AlertDialog>
   </section>
 </template>
+
+<style scoped>
+.history-chevron { transition: transform var(--motion-disclosure) var(--motion-ease-out); }
+.history-chevron[data-expanded="true"] { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .history-chevron { transition: none; }
+}
+</style>
