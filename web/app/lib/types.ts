@@ -27,6 +27,8 @@ export interface Task {
   labels: string[]
   start_date: string | null
   finish_date: string | null
+  created_at: string | null
+  completed_at: string | null
   rank: number
   version: number
   archived: boolean

@@ -231,6 +231,18 @@ test.describe('authenticated Help Center', () => {
     await drawer.getByRole('button', { name: 'Save changes' }).click()
     await drawer.getByRole('button', { name: 'Load saved task' }).click()
     await expect(title).toHaveValue('Latest saved edit')
+
+    await title.fill('Draft while a teammate completes the task')
+    const saved = await secondUpdate.json()
+    const completion = await page.request.put(taskURL + '/' + task.id, {
+      headers, data: { title: saved.title, status: 'done', priority: 'none', version: saved.version },
+    })
+    expect(completion.ok()).toBe(true)
+    const completed = await completion.json()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(drawer.locator(`time[datetime="${completed.completed_at}"]`)).toBeVisible({ timeout: 15_000 })
+    await expect(title).toHaveValue('Draft while a teammate completes the task')
+    await expect(drawer.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
 
   for (const locale of ['en-US', 'fa-IR']) {

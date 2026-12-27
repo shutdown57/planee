@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"planee/api/internal/db"
+
 	"github.com/gofiber/fiber/v3"
 )
 
@@ -112,11 +114,11 @@ func TestAgentWorkflow(t *testing.T) {
 	badBatch := json.RawMessage(`{"tasks":[{"ref":"one","title":"Must roll back"},{"ref":"two","title":"Also rolled back"}],"dependencies":[{"predecessor":{"ref":"one"},"successor":{"ref":"two"}},{"predecessor":{"ref":"two"},"successor":{"ref":"one"}}]}`)
 	agent("agentBatchCreate", codex, "POST", projectPath+"/tasks/batch", "bad-batch", badBatch, 422, nil)
 	var page struct {
-		Items []struct{ ID string }
+		Items []db.ListAgentTasksRow
 		Next  string `json:"next_after"`
 	}
 	agent("agentTasks", claude, "GET", projectPath+"/tasks?limit=1", "", nil, 200, &page)
-	if len(page.Items) != 1 || page.Next != page.Items[0].ID {
+	if len(page.Items) != 1 || page.Next != page.Items[0].ID || !page.Items[0].CreatedAt.Valid || page.Items[0].CompletedAt.Valid {
 		t.Fatalf("first page: %+v", page)
 	}
 	agent("agentTasks", claude, "GET", projectPath+"/tasks?limit=1&after="+page.Next, "", nil, 200, &page)
@@ -185,6 +187,17 @@ func TestAgentWorkflow(t *testing.T) {
 	agent("agentTask", winner, "GET", task, "", nil, 200, &record)
 	if len(record.Entries) != 100 {
 		t.Fatalf("task detail should return the latest 100 entries, got %d", len(record.Entries))
+	}
+	var completed, reopened db.Task
+	agent("agentTaskStatus", winner, "PATCH", task+"/status", "", map[string]any{
+		"version": record.Task.Version, "status": "done",
+	}, 200, &completed)
+	agent("agentTaskStatus", winner, "PATCH", task+"/status", "", map[string]any{
+		"version": completed.Version, "status": "progress",
+	}, 200, &reopened)
+	if !completed.CreatedAt.Valid || !completed.CompletedAt.Valid ||
+		!reopened.CreatedAt.Time.Equal(completed.CreatedAt.Time) || reopened.CompletedAt.Valid {
+		t.Fatalf("incorrect agent task timestamps after completion and reopening: %+v / %+v", completed, reopened)
 	}
 	var rotated struct{ Token string }
 	invoke(t, server, owner, "POST", workspacePath+"/agents/"+codexID+"/token", nil, 201, &rotated)

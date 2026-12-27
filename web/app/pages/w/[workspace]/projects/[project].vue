@@ -9,7 +9,7 @@ import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Skeleton } from '~/components/ui/skeleton'
-import { sortDirections, sortTasks, type SortDirection, type TaskSort } from '~/lib/taskSort'
+import { sortDirections, sortTasks, type BoardColumnSorts, type SortDirection, type TaskSort } from '~/lib/taskSort'
 import { priorities, stages, type Person, type Project, type ProjectTasks, type Task, type Conversation } from '~/lib/types'
 
 const { dateLabel } = usePlaneeFormats()
@@ -37,9 +37,11 @@ const labels = computed(() => [...new Set(model.value.tasks.flatMap(task => task
 const showArchived = ref(false)
 const listSort = ref<TaskSort>('default')
 const boardSort = ref<'default' | SortDirection>('default')
+const columnSorts = ref<BoardColumnSorts>({})
 watch(base, () => {
   listSort.value = 'default'
   boardSort.value = 'default'
+  columnSorts.value = {}
 })
 const creating = ref(false)
 const creationStatus = ref<Task['status']>('todo')
@@ -258,7 +260,10 @@ function move(task: Task, status: Task['status'], before?: string) {
   return mutate('/tasks/' + task.id + '/move', 'POST', { status, before_id:before, version:task.version })
 }
 function patchDates(task: Task, start: string, finish: string) {
-  return mutate('/tasks/' + task.id, 'PUT', { ...task, start_date:start, finish_date:finish })
+  const { title, description, status, priority, assignee_id, labels, archived, version } = task
+  return mutate('/tasks/' + task.id, 'PUT', {
+    title, description, status, priority, assignee_id, labels, archived, version, start_date:start, finish_date:finish,
+  })
 }
 async function saveSettings(archived = settings.archived) {
   if (!project.value || settingsStale.value || settingsBusy.value) return
@@ -350,7 +355,7 @@ async function saveSettings(archived = settings.archived) {
         <TaskSortSelect v-else v-model="listSort" />
         <Button v-if="activeView === 'list'" size="sm" variant="ghost" :aria-pressed="showArchived" @click="showArchived = !showArchived"><Archive :size="15" aria-hidden="true" /> {{ showArchived ? $t('ui.showActive') : $t('ui.showArchived') }}</Button>
       </div>
-      <TaskBoard v-if="activeView === 'board'" :tasks="model.tasks" :visible-tasks="boardTasks" :sort="boardSort" :people="people" :readonly="readonly" @edit="edit" @create="create" @move="move" />
+      <TaskBoard v-if="activeView === 'board'" v-model:column-sorts="columnSorts" :tasks="model.tasks" :visible-tasks="boardTasks" :sort="boardSort" :people="people" :readonly="readonly" @edit="edit" @create="create" @move="move" />
       <LazyProjectGantt v-else-if="activeView === 'gantt'" :tasks="model.tasks" :dependencies="model.dependencies" :milestones="model.milestones" :base="base" :readonly="readonly" :revision="project.revision" @edit="edit" @patch-dates="patchDates" @changed="refresh" />
       <AgingWorkList v-else-if="activeView === 'aging'" :base="base" :people="people" :revision="agingRevision" @open="edit" />
       <section v-else-if="activeView === 'list'" class="project-task-list" :aria-label="$t('ui.projectTasks')">

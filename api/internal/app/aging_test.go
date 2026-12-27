@@ -54,6 +54,10 @@ func TestAgingWorkLifecycle(t *testing.T) {
 	}
 	var first, second db.Task
 	invoke(t, server, owner, "POST", path+"/tasks", map[string]string{"title": "First"}, 201, &first)
+	created := first.CreatedAt
+	if !created.Valid || first.CompletedAt.Valid {
+		t.Fatalf("unexpected new task timestamps: %+v / %+v", created, first.CompletedAt)
+	}
 	firstPath := path + "/tasks/" + first.ID
 	move := func(status string) {
 		t.Helper()
@@ -87,10 +91,17 @@ func TestAgingWorkLifecycle(t *testing.T) {
 	}
 
 	move("done")
+	firstCompletion := first.CompletedAt
+	if !firstCompletion.Valid || firstCompletion.Time.Before(created.Time) || !first.CreatedAt.Time.Equal(created.Time) {
+		t.Fatalf("unexpected timestamps after move to Done: %+v / %+v", first.CreatedAt, firstCompletion)
+	}
 	if rows := list(); len(rows) != 2 || rows[0].ID != second.ID {
 		t.Fatalf("done work still in list: %+v", rows)
 	}
 	move("progress")
+	if first.CompletedAt.Valid || !first.CreatedAt.Time.Equal(created.Time) {
+		t.Fatalf("reopened task should retain creation and clear completion: %+v / %+v", first.CreatedAt, first.CompletedAt)
+	}
 	rows = list()
 	if len(rows) != 3 || rows[1].ID != first.ID || !rows[1].StartedAt.Time.After(start) {
 		t.Fatalf("reopened work should have a fresh start: %+v", rows)
@@ -131,5 +142,31 @@ func TestAgingWorkLifecycle(t *testing.T) {
 	}
 	if start.After(time.Now()) {
 		t.Fatalf("start is in the future: %v", start)
+	}
+
+	invoke(t, server, owner, "PUT", firstPath, map[string]any{
+		"title": "Finished again", "status": "done", "priority": "none", "version": first.Version,
+	}, 200, &first)
+	recompleted := first.CompletedAt
+	if !recompleted.Valid || !recompleted.Time.After(firstCompletion.Time) {
+		t.Fatalf("expected a fresh time after recompletion: %+v", recompleted)
+	}
+	move("done")
+	invoke(t, server, owner, "PUT", firstPath, map[string]any{
+		"title": "Archived after completion", "status": "done", "priority": "none", "archived": true, "version": first.Version,
+	}, 200, &first)
+	if !first.CompletedAt.Time.Equal(recompleted.Time) || !first.CreatedAt.Time.Equal(created.Time) {
+		t.Fatalf("reordering and archiving changed timestamps: %+v / %+v", first.CreatedAt, first.CompletedAt)
+	}
+	var detail struct{ Task db.Task }
+	invoke(t, server, owner, "GET", firstPath, nil, 200, &detail)
+	if !detail.Task.CompletedAt.Time.Equal(recompleted.Time) || !detail.Task.CreatedAt.Time.Equal(created.Time) {
+		t.Fatalf("task detail timestamps differ from write response: %+v", detail.Task)
+	}
+
+	var directlyDone db.Task
+	invoke(t, server, owner, "POST", path+"/tasks", map[string]string{"title": "Already done", "status": "done"}, 201, &directlyDone)
+	if !directlyDone.CreatedAt.Valid || !directlyDone.CompletedAt.Valid || !directlyDone.CreatedAt.Time.Equal(directlyDone.CompletedAt.Time) {
+		t.Fatalf("creation in Done should record one instant: %+v", directlyDone)
 	}
 }

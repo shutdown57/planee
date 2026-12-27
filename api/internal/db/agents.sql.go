@@ -68,7 +68,7 @@ func (q *Queries) AgentAuditPage(ctx context.Context, arg AgentAuditPageParams) 
 }
 
 const agentBoardCards = `-- name: AgentBoardCards :many
-SELECT id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at FROM tasks
+SELECT id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at FROM tasks
 WHERE project_id = $1 AND status = $2 AND NOT archived
 AND (rank, id) > ($3::bigint, $4::text)
 ORDER BY rank, id LIMIT $5
@@ -113,6 +113,8 @@ func (q *Queries) AgentBoardCards(ctx context.Context, arg AgentBoardCardsParams
 			&i.Version,
 			&i.Archived,
 			&i.UpdatedAt,
+			&i.CreatedAt,
+			&i.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -523,7 +525,7 @@ func (q *Queries) BumpProjectRevision(ctx context.Context, id string) (int64, er
 const claimAgentTask = `-- name: ClaimAgentTask :one
 UPDATE tasks SET assignee_id = $3, version = version + 1, updated_at = now()
 WHERE project_id = $1 AND id = $2 AND assignee_id IS NULL AND NOT archived AND status <> 'done'
-RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at
+RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at
 `
 
 type ClaimAgentTaskParams struct {
@@ -551,6 +553,8 @@ func (q *Queries) ClaimAgentTask(ctx context.Context, arg ClaimAgentTaskParams) 
 		&i.Version,
 		&i.Archived,
 		&i.UpdatedAt,
+		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -659,7 +663,7 @@ func (q *Queries) ListAgentProjects(ctx context.Context, arg ListAgentProjectsPa
 
 const listAgentTasks = `-- name: ListAgentTasks :many
 SELECT id, title, left(description, 400)::text AS description_excerpt, status, priority, assignee_id, version,
-       labels, start_date, finish_date, rank, archived
+       labels, start_date, finish_date, rank, archived, created_at, completed_at
 FROM tasks WHERE project_id = $1 AND id > $2
 AND ($3::text = 'all' OR archived = ($3::text = 'archived'))
 AND ($4::text = '' OR status = $4)
@@ -679,18 +683,20 @@ type ListAgentTasksParams struct {
 }
 
 type ListAgentTasksRow struct {
-	ID                 string      `json:"id"`
-	Title              string      `json:"title"`
-	DescriptionExcerpt string      `json:"description_excerpt"`
-	Status             string      `json:"status"`
-	Priority           string      `json:"priority"`
-	AssigneeID         *string     `json:"assignee_id"`
-	Version            int32       `json:"version"`
-	Labels             []string    `json:"labels"`
-	StartDate          pgtype.Date `json:"start_date"`
-	FinishDate         pgtype.Date `json:"finish_date"`
-	Rank               int64       `json:"rank"`
-	Archived           bool        `json:"archived"`
+	ID                 string             `json:"id"`
+	Title              string             `json:"title"`
+	DescriptionExcerpt string             `json:"description_excerpt"`
+	Status             string             `json:"status"`
+	Priority           string             `json:"priority"`
+	AssigneeID         *string            `json:"assignee_id"`
+	Version            int32              `json:"version"`
+	Labels             []string           `json:"labels"`
+	StartDate          pgtype.Date        `json:"start_date"`
+	FinishDate         pgtype.Date        `json:"finish_date"`
+	Rank               int64              `json:"rank"`
+	Archived           bool               `json:"archived"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	CompletedAt        pgtype.Timestamptz `json:"completed_at"`
 }
 
 func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) ([]ListAgentTasksRow, error) {
@@ -723,6 +729,8 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 			&i.FinishDate,
 			&i.Rank,
 			&i.Archived,
+			&i.CreatedAt,
+			&i.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -949,7 +957,7 @@ rank = CASE WHEN status = $3 THEN rank ELSE
 (SELECT COALESCE(MAX(t.rank), 0) + 1 FROM tasks t WHERE t.project_id = $1 AND t.status = $3) END
 WHERE current_task.project_id = $1 AND current_task.id = $2 AND current_task.version = $4
   AND current_task.assignee_id = $5 AND NOT current_task.archived
-RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at
+RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at
 `
 
 type UpdateAgentTaskStatusParams struct {
@@ -985,6 +993,8 @@ func (q *Queries) UpdateAgentTaskStatus(ctx context.Context, arg UpdateAgentTask
 		&i.Version,
 		&i.Archived,
 		&i.UpdatedAt,
+		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }

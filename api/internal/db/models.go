@@ -162,6 +162,8 @@ type Task struct {
 	Version     int32              `json:"version"`
 	Archived    bool               `json:"archived"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
 }
 
 type TaskEntry struct {

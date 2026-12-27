@@ -5192,7 +5192,9 @@
                       "start_date": null,
                       "finish_date": null,
                       "version": 1,
-                      "description_excerpt": "Approve the copy"
+                      "description_excerpt": "Approve the copy",
+                      "created_at": "2026-12-21T12:00:00Z",
+                      "completed_at": null
                     }
                   ],
                   "next_after": ""
@@ -10111,6 +10113,24 @@
       "Task": {
         "type": "object",
         "properties": {
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the task entered its current Done status. Null when open or if the historical time is unavailable."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the task was created. Null if the historical time is unavailable."
+          },
           "id": {
             "type": "string",
             "pattern": "^[a-f0-9]{32}$"
@@ -10208,6 +10228,8 @@
           }
         },
         "required": [
+          "completed_at",
+          "created_at",
           "id",
           "project_id",
           "title",
@@ -10804,6 +10826,24 @@
       "AgentTaskSummary": {
         "type": "object",
         "properties": {
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the task entered its current Done status. Null when open or if the historical time is unavailable."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the task was created. Null if the historical time is unavailable."
+          },
           "id": {
             "type": "string",
             "pattern": "^[a-f0-9]{32}$"
@@ -10885,6 +10925,8 @@
           }
         },
         "required": [
+          "completed_at",
+          "created_at",
           "id",
           "title",
           "status",
@@ -10986,6 +11028,24 @@
       "AgentTask": {
         "type": "object",
         "properties": {
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the task entered its current Done status. Null when open or if the historical time is unavailable. Older cached mutation responses may omit this field."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the task was created. Null if the historical time is unavailable. Older cached mutation responses may omit this field."
+          },
           "id": {
             "type": "string",
             "pattern": "^[a-f0-9]{32}$"

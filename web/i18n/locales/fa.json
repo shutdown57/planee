@@ -10,10 +10,23 @@
     "desc": "نزولی",
     "boardLabel": "ترتیب کارت‌های کانبان",
     "byStatus": "ترتیب پیش‌فرض بر اساس وضعیت",
+    "columnLabel": "مرتب‌سازی کارت‌های {status}",
+    "columnActive": "مرتب‌سازی کارت‌های {status}، ترتیب فعلی: {order}",
+    "boardOrder": "ترتیب برد",
+    "createdDate": "تاریخ ایجاد",
+    "completionDate": "تاریخ انجام",
+    "oldestFirst": "قدیمی‌ترین اول",
+    "newestFirst": "جدیدترین اول",
     "board": {
       "asc": "صعودی در همهٔ ستون‌ها",
       "desc": "نزولی در همهٔ ستون‌ها"
     }
+  },
+  "taskTimestamps": {
+    "created": "ایجاد شد",
+    "done": "انجام شد",
+    "unavailable": "زمان در دسترس نیست",
+    "notDone": "هنوز انجام نشده"
   },
   "workspaceActivity": {
     "title": "فعالیت فضای کاری",

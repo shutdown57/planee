@@ -13,6 +13,7 @@ const sampleTask: Task = {
   title: 'بررسی زمان‌بندی ' + 'Unbroken-scheduled-task-title'.repeat(4),
   status: 'todo', priority: 'none', labels: [], rank: 0, version: 1, archived: false,
   start_date: '2026-12-21', finish_date: '2026-12-24',
+  created_at: '2026-12-20T22:30:00Z', completed_at: null,
 }
 
 async function stubWorkspace(page: Page, work: ProjectTasks = { tasks: [sampleTask], dependencies: [], milestones: [] }, archived = false) {
@@ -485,13 +486,123 @@ test('Kanban uses per-lane defaults and translates moves through filtered ranks'
 
 test('archived projects can change board direction without enabling moves', async ({ page }) => {
   await stubWorkspace(page, sortableWork([
-    { id: 'a', title: 'Task A' }, { id: 'b', title: 'Task B' },
+    { id: 'a', title: 'Task A', created_at: '2026-12-21T12:00:00Z' }, { id: 'b', title: 'Task B' },
   ]), true)
   await page.goto(projectPath)
   await chooseSort(page, 'Kanban card order', 'Descending in every lane')
   await expect(page.locator('.board-grid .task-title')).toHaveText(['Task B', 'Task A'])
+  await page.getByRole('button', { name: 'Sort To do cards' }).click()
+  await page.getByRole('menuitemradio', { name: 'Created date · Newest first' }).click()
+  await expect(page.locator('.board-grid .task-title')).toHaveText(['Task A', 'Task B'])
   await expect(page.locator('.task-card[draggable="true"]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Move.*Task [AB]/ })).toHaveCount(0)
+})
+
+test('Kanban date sorting stays within each column and keeps rank-based moves separate', async ({ page }) => {
+  const work = sortableWork([
+    { id: 'new', title: 'New', created_at: '2026-12-22T05:00:00.123456Z', finish_date: '2026-12-30', priority: 'high' },
+    { id: 'unknown', title: 'Unknown', created_at: null, priority: 'high' },
+    { id: 'old', title: 'Old', created_at: '2026-12-22T08:30:00.123455+03:30', finish_date: '2026-12-29' },
+    { id: 'tied', title: 'Tied', created_at: '2026-12-22T05:00:00.123456Z' },
+    { id: 'done-new', title: 'Done new', status: 'done', completed_at: '2026-12-25T10:00:00Z' },
+    { id: 'done-old', title: 'Done old', status: 'done', completed_at: '2026-12-23T10:00:00Z' },
+  ])
+  await stubWorkspace(page, work)
+  const moves: { status: string; before_id?: string; version: number }[] = []
+  await page.route('**/api/v1' + projectAPI + '/tasks/*/move', async route => {
+    const body = route.request().postDataJSON() as typeof moves[number]
+    moves.push(body)
+    const task = work.tasks.find(item => route.request().url().endsWith('/' + item.id + '/move'))!
+    Object.assign(task, { status: body.status, completed_at: '2026-12-26T10:00:00Z', version: task.version + 1 })
+    await route.fulfill({ json: task })
+  })
+  await page.goto(projectPath)
+  const sort = (name: string) => page.getByRole('button', { name: new RegExp('^Sort ' + name + ' cards') })
+  const lane = (name: string) => page.getByRole('region', { name, exact: true })
+  const titles = (name: string) => lane(name).locator('.task-title')
+  const option = (name: string) => page.getByRole('menuitemradio', { name, exact: true })
+  const select = async (name: string, order: string) => {
+    await sort(name).click()
+    await option(order).click()
+  }
+
+  await sort('To do').press('Enter')
+  await expect(option('Board order')).toHaveAttribute('aria-checked', 'true')
+  await expect(option('Completion date · Oldest first')).toHaveCount(0)
+  await page.keyboard.press('ArrowDown')
+  await expect(option('Created date · Oldest first')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sort('To do')).toBeFocused()
+  await expect(titles('To do')).toHaveText(['Old', 'New', 'Tied', 'Unknown'])
+  await expect(titles('Done')).toHaveText(['Done old', 'Done new'])
+  await select('To do', 'Created date · Newest first')
+  await expect(titles('To do')).toHaveText(['New', 'Tied', 'Old', 'Unknown'])
+  await select('To do', 'Due date · Oldest first')
+  await expect(titles('To do')).toHaveText(['Old', 'New', 'Unknown', 'Tied'])
+  await select('To do', 'Due date · Newest first')
+  await expect(titles('To do')).toHaveText(['New', 'Old', 'Unknown', 'Tied'])
+  await select('Done', 'Completion date · Oldest first')
+  await expect(titles('Done')).toHaveText(['Done old', 'Done new'])
+  await select('Done', 'Completion date · Newest first')
+  await expect(titles('Done')).toHaveText(['Done new', 'Done old'])
+  await chooseSort(page, 'Filter by priority', 'High')
+  await expect(titles('To do')).toHaveText(['New', 'Unknown'])
+  await chooseSort(page, 'Filter by priority', 'All priorities')
+  await page.getByRole('tab', { name: 'List', exact: true }).click()
+  await page.getByRole('tab', { name: 'Kanban', exact: true }).click()
+  await expect(titles('To do')).toHaveText(['New', 'Old', 'Unknown', 'Tied'])
+  await expect(titles('Done')).toHaveText(['Done new', 'Done old'])
+
+  const card = (title: string) => page.locator('.task-card').filter({ has: page.getByRole('button', { name: title, exact: true }) })
+  await card('New').getByRole('button', { name: /Move.*New/ }).click()
+  await expect(page.getByRole('menuitem', { name: 'Move down' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  expect(moves).toHaveLength(0)
+  await card('New').dragTo(card('Done old'))
+  await expect(titles('Done')).toHaveText(['New', 'Done new', 'Done old'])
+  expect(moves).toEqual([{ status: 'done', version: 1 }])
+  await expect(card('New').locator('time[datetime="2026-12-26T10:00:00Z"]')).toBeVisible()
+  await select('To do', 'Board order')
+  await expect(titles('To do')).toHaveText(['Unknown', 'Old', 'Tied'])
+})
+
+test.describe('Task timestamps on narrow Kanban cards', () => {
+  test.use({ timezoneId: 'Asia/Tehran', viewport: { width: 360, height: 800 } })
+
+  for (const locale of ['en', 'fa'] as const) {
+    test(`card and drawer share localized timestamps in ${locale}`, async ({ page, context, baseURL }) => {
+      const fa = locale === 'fa'
+      const finished = '2026-12-22T22:00:00Z'
+      await context.addCookies([{ name: 'planee_locale', value: locale, url: baseURL! }])
+      await stubWorkspace(page, sortableWork([
+        { id: 'complete', title: 'Timestamp example', status: 'done', completed_at: finished, finish_date: '2026-12-23' },
+        { id: 'legacy', title: 'Unknown dates', status: 'done', created_at: null, completed_at: null },
+        { id: 'active', title: 'Active task' },
+      ]))
+      await page.goto(projectPath)
+      const card = page.locator('.task-card').filter({ hasText: 'Timestamp example' })
+      const metadata = card.locator('[data-slot="task-timestamps"]')
+      const expected = new Intl.DateTimeFormat(fa ? 'fa-IR' : 'en-US', {
+        timeZone: 'Asia/Tehran', timeZoneName: 'short', calendar: fa ? 'persian' : 'gregory',
+        numberingSystem: fa ? 'arabext' : 'latn', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      }).format(new Date(finished))
+      const selector = `time[datetime="${finished}"]`
+      await expect(metadata.locator(selector)).toHaveText(expected)
+      await expect(card.locator('time[datetime="2026-12-23"]')).toHaveCount(1)
+      await card.getByRole('button', { name: 'Timestamp example', exact: true }).click()
+      const panel = page.getByRole('dialog').locator('[data-slot="task-timestamps"]')
+      await expect(panel.locator(selector)).toHaveText(expected)
+      await expect(panel.locator('time')).toHaveCount(2)
+      await page.keyboard.press('Escape')
+      const unknown = page.locator('.task-card').filter({ hasText: 'Unknown dates' })
+      await expect(unknown.locator('dd')).toHaveText(Array(2).fill(fa ? 'زمان در دسترس نیست' : 'Time unavailable'))
+      const active = page.locator('.task-card').filter({ hasText: 'Active task' })
+      await expect(active.locator('dt')).toHaveCount(1)
+      await active.getByRole('button', { name: 'Active task', exact: true }).click()
+      await expect(panel).toContainText(fa ? 'هنوز انجام نشده' : 'Not done yet')
+      await expectBoundedDocument(page)
+    })
+  }
 })
 
 for (const locale of ['en', 'fa']) {

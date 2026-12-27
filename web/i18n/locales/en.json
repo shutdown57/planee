@@ -10,10 +10,23 @@
     "desc": "Descending",
     "boardLabel": "Kanban card order",
     "byStatus": "Default by status",
+    "columnLabel": "Sort {status} cards",
+    "columnActive": "Sort {status} cards, currently {order}",
+    "boardOrder": "Board order",
+    "createdDate": "Created date",
+    "completionDate": "Completion date",
+    "oldestFirst": "Oldest first",
+    "newestFirst": "Newest first",
     "board": {
       "asc": "Ascending in every lane",
       "desc": "Descending in every lane"
     }
+  },
+  "taskTimestamps": {
+    "created": "Created",
+    "done": "Done",
+    "unavailable": "Time unavailable",
+    "notDone": "Not done yet"
   },
   "workspaceActivity": {
     "title": "Workspace activity",

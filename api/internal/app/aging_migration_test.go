@@ -41,7 +41,32 @@ func TestAgingWorkUpgradesExistingData(t *testing.T) {
 		INSERT INTO tasks (id, project_id, created_by, title, status, archived) VALUES
 			('active', 'project', 'owner', 'Active work', 'progress', false),
 			('archived', 'project', 'owner', 'Archived work', 'blocked', true),
-			('done', 'project', 'owner', 'Completed work', 'done', false);
+			('done', 'project', 'owner', 'Completed work', 'done', false),
+			('legacy-done', 'project', 'owner', 'Recorded legacy work', 'done', false),
+			('legacy-ambiguous', 'project', 'owner', 'Ambiguous legacy work', 'done', true),
+			('legacy-reopened', 'project', 'owner', 'Reopened legacy work', 'todo', false);
+		INSERT INTO task_entries (task_id, actor_id, kind, body, created_at) VALUES
+			('legacy-done', 'owner', 'activity', 'Created the task', '2025-01-01 12:00:00+00'),
+			('legacy-done', 'owner', 'activity', 'Changed task details, status to Done, schedule', '2025-01-02 12:00:00+00'),
+			('legacy-done', 'owner', 'comment', 'Changed status to Done', '2025-01-03 12:00:00+00'),
+			('legacy-ambiguous', 'owner', 'activity', 'Changed status to Done', '2025-01-02 12:00:00+00'),
+			('legacy-ambiguous', 'owner', 'activity', 'Archived the task', '2025-01-03 12:00:00+00'),
+			('legacy-reopened', 'owner', 'activity', 'Changed status to Done', '2025-01-02 12:00:00+00'),
+			('legacy-reopened', 'owner', 'activity', 'Changed status to To do', '2025-01-03 12:00:00+00');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.UpToContext(ctx, migrator, migrations, 7); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrator.ExecContext(ctx, `
+		INSERT INTO tasks (id, project_id, created_by, title, status, archived, version)
+		VALUES ('structured', 'project', 'owner', 'Recompleted work', 'done', true, 5);
+		INSERT INTO task_status_history (project_id, task_id, actor_id, kind, previous_status, status, previous_archived, archived, recorded_at) VALUES
+			('project', 'structured', 'owner', 'created', NULL, 'done', NULL, false, '2025-01-01 12:00:00+00'),
+			('project', 'structured', 'owner', 'changed', 'done', 'progress', false, false, '2025-01-02 12:00:00+00'),
+			('project', 'structured', 'owner', 'changed', 'progress', 'done', false, false, '2025-01-03 12:00:00+00'),
+			('project', 'structured', 'owner', 'changed', 'done', 'done', false, true, '2025-01-04 12:00:00+00');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +88,42 @@ func TestAgingWorkUpgradesExistingData(t *testing.T) {
 		SELECT count(*) FROM tasks t JOIN task_status_history h ON h.project_id = t.project_id AND h.task_id = t.id
 		WHERE h.kind = 'snapshot' AND h.status = t.status AND h.archived = t.archived
 			AND h.actor_id IS NULL AND h.previous_status IS NULL AND h.previous_archived IS NULL
-	`).Scan(&snapshots); err != nil || snapshots != 3 {
-		t.Fatalf("got %d matching snapshots for three existing tasks: %v", snapshots, err)
+	`).Scan(&snapshots); err != nil || snapshots != 6 {
+		t.Fatalf("got %d matching snapshots for six existing tasks: %v", snapshots, err)
+	}
+	rowsWithTimestamps, err := migrator.QueryContext(ctx, `
+		SELECT id, coalesce(to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), ''),
+			coalesce(to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI'), ''), version
+		FROM tasks WHERE id IN ('legacy-done', 'legacy-ambiguous', 'legacy-reopened', 'done', 'structured')
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rowsWithTimestamps.Close()
+	type timestamps struct {
+		created, completed string
+		version            int
+	}
+	want := map[string]timestamps{
+		"legacy-done":      {"2025-01-01 12:00", "2025-01-02 12:00", 1},
+		"legacy-ambiguous": {"", "", 1},
+		"legacy-reopened":  {"", "", 1},
+		"done":             {"", "", 1},
+		"structured":       {"2025-01-01 12:00", "2025-01-03 12:00", 5},
+	}
+	for rowsWithTimestamps.Next() {
+		var id string
+		var got timestamps
+		if err := rowsWithTimestamps.Scan(&id, &got.created, &got.completed, &got.version); err != nil {
+			t.Fatal(err)
+		}
+		if got != want[id] {
+			t.Errorf("%s timestamps/version = %+v, want %+v", id, got, want[id])
+		}
+		delete(want, id)
+	}
+	if err := rowsWithTimestamps.Err(); err != nil || len(want) != 0 {
+		t.Fatalf("incomplete backfill results: %v, missing %+v", err, want)
 	}
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {

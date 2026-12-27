@@ -327,6 +327,9 @@ export default {
             "text": "Planee uses To do, In progress, Blocked, and Done. Priority can be None, Low, Medium, or High. Changes appear in the other project views and in the assignee’s My Tasks when the task and project are active."
           },
           {
+            "text": "Task details and Kanban cards show when a task was created and when it entered Done. Reopening clears the Done time. Completing the task again records a new time."
+          },
+          {
             "link": {
               "target": "/help/schedule#dates",
               "label": "Schedule a task"
@@ -335,13 +338,16 @@ export default {
         ]
       },
       "board": {
-        "title": "Move or reorder a card",
+        "title": "Sort or move Kanban cards",
         "blocks": [
           {
             "text": "By default, To do shows cards in ascending rank order. In progress, Blocked, and Done show cards in descending rank order. Use Kanban card order to choose the same direction for every lane."
           },
           {
-            "text": "Drag a card to another column to change status or reorder cards in the same column. With the keyboard, focus the card’s Move task menu and select a status under Move to, or select Move up or Move down. Open a task and edit its status when working in List."
+            "text": "Use the sort button in a column header to sort that column by creation or due date. The Done column also offers completion date. Choose Oldest first or Newest first. Cards without that date appear last. Choose Board order to return to the board’s ordering."
+          },
+          {
+            "text": "Drag a card to another column to change status, or choose a status from the card’s Move to menu. To reorder cards within a column, choose Board order, then drag a card or use Move up and Move down. Open a task and edit its status when working in List."
           }
         ]
       },

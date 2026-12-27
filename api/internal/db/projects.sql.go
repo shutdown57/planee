@@ -172,7 +172,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 const createTask = `-- name: CreateTask :one
 INSERT INTO tasks (id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-        (SELECT COALESCE(MAX(t.rank), 0) + 1 FROM tasks t WHERE t.project_id = $2 AND t.status = $6)) RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at
+        (SELECT COALESCE(MAX(t.rank), 0) + 1 FROM tasks t WHERE t.project_id = $2 AND t.status = $6)) RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at
 `
 
 type CreateTaskParams struct {
@@ -220,6 +220,8 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		&i.Version,
 		&i.Archived,
 		&i.UpdatedAt,
+		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -281,7 +283,7 @@ func (q *Queries) GetProject(ctx context.Context, arg GetProjectParams) (Project
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at FROM tasks WHERE id = $1 AND project_id = $2
+SELECT id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at FROM tasks WHERE id = $1 AND project_id = $2
 `
 
 type GetTaskParams struct {
@@ -308,6 +310,8 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.Version,
 		&i.Archived,
 		&i.UpdatedAt,
+		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -458,7 +462,7 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at FROM tasks WHERE project_id = $1 ORDER BY status, rank, id
+SELECT id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at FROM tasks WHERE project_id = $1 ORDER BY status, rank, id
 `
 
 func (q *Queries) ListTasks(ctx context.Context, projectID string) ([]Task, error) {
@@ -486,6 +490,8 @@ func (q *Queries) ListTasks(ctx context.Context, projectID string) ([]Task, erro
 			&i.Version,
 			&i.Archived,
 			&i.UpdatedAt,
+			&i.CreatedAt,
+			&i.CompletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -523,7 +529,7 @@ func (q *Queries) LockProject(ctx context.Context, arg LockProjectParams) (Proje
 
 const moveTask = `-- name: MoveTask :one
 UPDATE tasks SET status = $3, rank = $4, version = version + 1, updated_at = now()
-WHERE id = $1 AND project_id = $2 AND version = $5 AND NOT archived RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at
+WHERE id = $1 AND project_id = $2 AND version = $5 AND NOT archived RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at
 `
 
 type MoveTaskParams struct {
@@ -559,12 +565,14 @@ func (q *Queries) MoveTask(ctx context.Context, arg MoveTaskParams) (Task, error
 		&i.Version,
 		&i.Archived,
 		&i.UpdatedAt,
+		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }
 
 const myTasks = `-- name: MyTasks :many
-SELECT t.id, t.project_id, t.created_by, t.title, t.description, t.status, t.priority, t.assignee_id, t.labels, t.start_date, t.finish_date, t.rank, t.version, t.archived, t.updated_at, p.name AS project_name, p.workspace_id, w.name AS workspace_name
+SELECT t.id, t.project_id, t.created_by, t.title, t.description, t.status, t.priority, t.assignee_id, t.labels, t.start_date, t.finish_date, t.rank, t.version, t.archived, t.updated_at, t.created_at, t.completed_at, p.name AS project_name, p.workspace_id, w.name AS workspace_name
 FROM tasks t JOIN projects p ON p.id = t.project_id
 JOIN workspaces w ON w.id = p.workspace_id
 JOIN project_members m ON m.project_id = p.id AND m.workspace_id = p.workspace_id AND m.user_id = t.assignee_id
@@ -594,6 +602,8 @@ type MyTasksRow struct {
 	Version       int32              `json:"version"`
 	Archived      bool               `json:"archived"`
 	UpdatedAt     pgtype.Timestamptz `json:"updated_at"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	CompletedAt   pgtype.Timestamptz `json:"completed_at"`
 	ProjectName   string             `json:"project_name"`
 	WorkspaceID   string             `json:"workspace_id"`
 	WorkspaceName string             `json:"workspace_name"`
@@ -624,6 +634,8 @@ func (q *Queries) MyTasks(ctx context.Context, arg MyTasksParams) ([]MyTasksRow,
 			&i.Version,
 			&i.Archived,
 			&i.UpdatedAt,
+			&i.CreatedAt,
+			&i.CompletedAt,
 			&i.ProjectName,
 			&i.WorkspaceID,
 			&i.WorkspaceName,
@@ -673,7 +685,7 @@ func (q *Queries) ProjectAccess(ctx context.Context, arg ProjectAccessParams) (P
 }
 
 const searchTasks = `-- name: SearchTasks :many
-SELECT t.id, t.project_id, t.created_by, t.title, t.description, t.status, t.priority, t.assignee_id, t.labels, t.start_date, t.finish_date, t.rank, t.version, t.archived, t.updated_at, p.name AS project_name, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id
+SELECT t.id, t.project_id, t.created_by, t.title, t.description, t.status, t.priority, t.assignee_id, t.labels, t.start_date, t.finish_date, t.rank, t.version, t.archived, t.updated_at, t.created_at, t.completed_at, p.name AS project_name, p.workspace_id FROM tasks t JOIN projects p ON p.id = t.project_id
 JOIN project_members m ON m.project_id = p.id
 WHERE m.user_id = $1 AND p.workspace_id = $2 AND NOT t.archived AND NOT p.archived AND
 (strpos(lower(t.title), lower($3::text)) > 0 OR strpos(lower(t.description), lower($3::text)) > 0)
@@ -702,6 +714,8 @@ type SearchTasksRow struct {
 	Version     int32              `json:"version"`
 	Archived    bool               `json:"archived"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
 	ProjectName string             `json:"project_name"`
 	WorkspaceID string             `json:"workspace_id"`
 }
@@ -731,6 +745,8 @@ func (q *Queries) SearchTasks(ctx context.Context, arg SearchTasksParams) ([]Sea
 			&i.Version,
 			&i.Archived,
 			&i.UpdatedAt,
+			&i.CreatedAt,
+			&i.CompletedAt,
 			&i.ProjectName,
 			&i.WorkspaceID,
 		); err != nil {
@@ -828,7 +844,7 @@ UPDATE tasks AS current_task SET title = $3, description = $4, status = $5, prio
 labels = $8, start_date = $9, finish_date = $10, archived = $11, version = version + 1,
 rank = CASE WHEN status = $5 THEN rank ELSE
 (SELECT COALESCE(MAX(t.rank), 0) + 1 FROM tasks t WHERE t.project_id = $2 AND t.status = $5) END, updated_at = now()
-WHERE current_task.id = $1 AND current_task.project_id = $2 AND current_task.version = $12 RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at
+WHERE current_task.id = $1 AND current_task.project_id = $2 AND current_task.version = $12 RETURNING id, project_id, created_by, title, description, status, priority, assignee_id, labels, start_date, finish_date, rank, version, archived, updated_at, created_at, completed_at
 `
 
 type UpdateTaskParams struct {
@@ -878,6 +894,8 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		&i.Version,
 		&i.Archived,
 		&i.UpdatedAt,
+		&i.CreatedAt,
+		&i.CompletedAt,
 	)
 	return i, err
 }

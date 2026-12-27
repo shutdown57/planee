@@ -17,6 +17,7 @@ const { localeProperties } = useI18n()
 const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean; projectLink?: string; projectRevision?: number }>()
 const emit = defineEmits<{ close: []; closeAutoFocus: [event: Event]; saved: [task: Task]; unavailable: [code: string] }>()
 const form = reactive({ title:'', description:'', status:'todo' as Task['status'], priority:'none' as Task['priority'], assignee_id:'', labels:'', start_date:'', finish_date:'', version:0, archived:false })
+const savedTask = shallowRef<Task>()
 const entries = ref<TaskEntry[]>([])
 const loading = ref(false)
 const loadFailed = ref(false)
@@ -35,23 +36,27 @@ function fill(task?: Task) {
   })
 }
 async function load(signal?: AbortSignal, keepDraft = false) {
-  if (!props.taskId) { fill(); entries.value = []; return }
+  if (!props.taskId) { fill(); entries.value = []; loading.value = false; return }
+  const base = props.base
+  const id = props.taskId
+  const current = () => !signal?.aborted && props.open && props.base === base && props.taskId === id
   loading.value = true
   loadFailed.value = false
   try {
-    const result = await api<{task:Task;entries:TaskEntry[]}>(props.base + '/tasks/' + props.taskId, { signal })
-    if (signal?.aborted) return
+    const result = await api<{task:Task;entries:TaskEntry[]}>(base + '/tasks/' + id, { signal })
+    if (!current()) return
+    savedTask.value = result.task
     if (!keepDraft) fill(result.task)
     else form.version = result.task.version
     entries.value = result.entries
     stale.value = false
   } catch (e) {
-    if (signal?.aborted) return
+    if (!current()) return
     error.value = errorKey(e)
     loadFailed.value = true
     if (e instanceof RequestError && [401, 403, 404].includes(e.status)) emit('unavailable', error.value)
   }
-  finally { if (!signal?.aborted) loading.value = false }
+  finally { if (current()) loading.value = false }
 }
 watch([() => props.open, () => props.taskId, () => props.base], ([open], _, onCleanup) => {
   if (!open) return
@@ -59,6 +64,7 @@ watch([() => props.open, () => props.taskId, () => props.base], ([open], _, onCl
   onCleanup(() => abort.abort())
   error.value = ''
   loadFailed.value = false
+  savedTask.value = undefined
   entries.value = []
   stale.value = false
   comment.value = ''
@@ -74,7 +80,9 @@ watch(() => props.projectRevision, async (_, previous, onCleanup) => {
   const path = props.base + '/tasks/' + props.taskId
   try {
     const result = await api<{task:Task;entries:TaskEntry[]}>(path, { signal: abort.signal })
-    if (abort.signal.aborted || path !== props.base + '/tasks/' + props.taskId) return
+    if (!props.open || abort.signal.aborted || path !== props.base + '/tasks/' + props.taskId) return
+    if (savedTask.value && savedTask.value.id === result.task.id && savedTask.value.version > result.task.version) return
+    savedTask.value = result.task
     entries.value = result.entries
     if (form.version !== result.task.version) {
       stale.value = true
@@ -156,6 +164,7 @@ function markMention(value: unknown) {
             </Button>
             <Badge v-if="form.archived" variant="secondary"><Archive aria-hidden="true" />{{ $t('ui.archived') }}</Badge>
           </div>
+          <TaskTimestamps v-if="taskId && savedTask" :task="savedTask" details class="rounded-md border bg-muted/20 px-3 py-2" />
           <fieldset class="min-w-0 space-y-4" :disabled="readonly || busy">
             <Field class="gap-2"><FieldLabel for="task-title">{{ $t('ui.title') }}</FieldLabel><Input dir="auto" id="task-title" v-model="form.title" required maxlength="200" /></Field>
             <Field class="gap-2"><FieldLabel for="task-description">{{ $t('ui.description') }}</FieldLabel><Textarea dir="auto" id="task-description" v-model="form.description" rows="3" /></Field>

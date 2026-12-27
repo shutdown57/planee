@@ -49,7 +49,7 @@ ORDER BY p.id LIMIT $4;
 
 -- name: ListAgentTasks :many
 SELECT id, title, left(description, 400)::text AS description_excerpt, status, priority, assignee_id, version,
-       labels, start_date, finish_date, rank, archived
+       labels, start_date, finish_date, rank, archived, created_at, completed_at
 FROM tasks WHERE project_id = sqlc.arg(project_id) AND id > sqlc.arg(after_id)
 AND (sqlc.arg(archive_filter)::text = 'all' OR archived = (sqlc.arg(archive_filter)::text = 'archived'))
 AND (sqlc.arg(status_filter)::text = '' OR status = sqlc.arg(status_filter))
