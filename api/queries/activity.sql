@@ -16,3 +16,24 @@ FROM local_entries
 WHERE activity_date >= sqlc.arg(from_date)::date AND activity_date < sqlc.arg(to_date)::date
 GROUP BY activity_date
 ORDER BY activity_date;
+
+-- name: VisibleWorkspaceActivity :many
+WITH local_entries AS (
+    SELECT (e.created_at AT TIME ZONE sqlc.arg(zone)::text)::date AS activity_date, u.kind
+    FROM project_members m
+    JOIN tasks t ON t.project_id = m.project_id
+    JOIN task_entries e ON e.task_id = t.id
+    JOIN users u ON u.id = e.actor_id
+    WHERE m.user_id = sqlc.arg(viewer_id)
+      AND m.workspace_id = sqlc.arg(workspace_id)
+      -- Bound the timestamp scan before filtering by the exact local dates.
+      AND e.created_at >= (sqlc.arg(from_date)::date::timestamp AT TIME ZONE 'UTC') - interval '24 hours'
+      AND e.created_at < (sqlc.arg(to_date)::date::timestamp AT TIME ZONE 'UTC') + interval '24 hours'
+)
+SELECT activity_date AS date,
+       count(*) FILTER (WHERE kind = 'human') AS human_count,
+       count(*) FILTER (WHERE kind = 'agent') AS agent_count
+FROM local_entries
+WHERE activity_date >= sqlc.arg(from_date)::date AND activity_date < sqlc.arg(to_date)::date
+GROUP BY activity_date
+ORDER BY activity_date;

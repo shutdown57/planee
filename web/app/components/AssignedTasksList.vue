@@ -2,13 +2,15 @@
 import { CheckSquare } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Card } from '~/components/ui/card'
+import { sortTasks, type TaskSort } from '~/lib/taskSort'
 import { projectPath, stages, todayCalendarDate, type AssignedTask, type Person, type Project } from '~/lib/types'
 
 const props = defineProps<{ workspaceId?: string }>()
 const { user, workspaces, loadWorkspaces } = usePlanee()
 const { dateLabel } = usePlaneeFormats()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const tasks = ref<AssignedTask[]>([])
+const sort = ref<TaskSort>('default')
 const failure = ref('')
 const loading = ref(true)
 const revision = ref(0)
@@ -22,11 +24,12 @@ let openingTaskId: string | undefined
 let trigger: HTMLElement | undefined
 
 const scope = computed(() => workspaces.value.find(item => item.id === props.workspaceId))
+const orderedTasks = computed(() => sortTasks(tasks.value, sort.value, locale.value))
 const groups = computed(() => [
-  { title: t('ui.overdue'), tasks: tasks.value.filter(task => task.finish_date && task.finish_date < today.value && task.status !== 'done') },
-  { title: t('ui.upcoming'), tasks: tasks.value.filter(task => task.finish_date && task.finish_date >= today.value && task.status !== 'done') },
-  { title: t('ui.undated'), tasks: tasks.value.filter(task => !task.finish_date && task.status !== 'done') },
-  { title: t('ui.done'), tasks: tasks.value.filter(task => task.status === 'done') },
+  { title: t('ui.overdue'), tasks: orderedTasks.value.filter(task => task.finish_date && task.finish_date < today.value && task.status !== 'done') },
+  { title: t('ui.upcoming'), tasks: orderedTasks.value.filter(task => task.finish_date && task.finish_date >= today.value && task.status !== 'done') },
+  { title: t('ui.undated'), tasks: orderedTasks.value.filter(task => !task.finish_date && task.status !== 'done') },
+  { title: t('ui.done'), tasks: orderedTasks.value.filter(task => task.status === 'done') },
 ].filter(group => group.tasks.length))
 
 function closeDrawer(restoreFocus = true) {
@@ -59,6 +62,7 @@ watch([() => props.workspaceId, () => user.value?.id, revision], async ([workspa
   onCleanup(() => request.abort())
   if (workspaceId !== oldWorkspace || userId !== oldUser) {
     tasks.value = []
+    sort.value = 'default'
     closeDrawer(false)
     drawerFailure.value = ''
   }
@@ -148,6 +152,7 @@ onBeforeUnmount(() => {
     <p v-else-if="loading && !tasks.length" role="status" class="loading-panel">{{ $t('ui.loadingYourTasks') }}</p>
     <EmptyState v-else-if="!tasks.length" :title="$t('ui.noAssignedTasks')" :description="$t('ui.tasksAssignedToYouWillAppearHere')"><template #icon><CheckSquare /></template></EmptyState>
     <div v-else class="space-y-6">
+      <TaskSortSelect v-model="sort" />
       <section v-for="group in groups" :key="group.title">
         <h2 class="mb-2 text-sm font-semibold">{{ group.title }}</h2>
         <Card as="ul" class="divide-y block gap-0 py-0 shadow-none">

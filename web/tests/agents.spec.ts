@@ -104,6 +104,11 @@ test('workspace owner delegates project work and sees agent updates', async ({ p
   expect(moved.status()).toBe(200)
   await syncProjectView()
   const inProgress = page.getByRole('group', { name: 'In progress', exact: true })
+  await expect(inProgress.locator('.task-title')).toHaveText(['Agent tutorial task', 'Agent-managed delivery'])
+  await inProgress.getByRole('button', { name: 'Move Agent tutorial task' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Move down' }).press('Enter')
+  await expect(inProgress.locator('.task-title')).toHaveText(['Agent-managed delivery', 'Agent tutorial task'])
+  await page.reload()
   await expect(inProgress.locator('.task-title')).toHaveText(['Agent-managed delivery', 'Agent tutorial task'])
 
   await inProgress.getByRole('button', { name: 'Agent-managed delivery', exact: true }).click()

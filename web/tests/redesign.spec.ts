@@ -15,14 +15,14 @@ const sampleTask: Task = {
   start_date: '2026-12-21', finish_date: '2026-12-24',
 }
 
-async function stubWorkspace(page: Page, work: ProjectTasks = { tasks: [sampleTask], dependencies: [], milestones: [] }) {
+async function stubWorkspace(page: Page, work: ProjectTasks = { tasks: [sampleTask], dependencies: [], milestones: [] }, archived = false) {
   const project = {
     id: projectId,
     workspace_id: workspaceId,
     name: 'برنامه‌ریزی پروژه 2026 ' + 'Mixed-script-project-title'.repeat(4),
     description: 'Scheduling and planning',
     role: 'manager',
-    archived: false,
+    archived,
   }
   await page.route('**/api/v1/**', async route => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
@@ -37,6 +37,11 @@ async function stubWorkspace(page: Page, work: ProjectTasks = { tasks: [sampleTa
         return route.fulfill({ json: project })
       case projectAPI + '/tasks':
         return route.fulfill({ json: work })
+      case '/my-tasks':
+      case workspaceAPI + '/my-tasks':
+        return route.fulfill({ json: work.tasks.filter(task => !task.archived).map(task => ({
+          ...task, project_name: project.name, workspace_id: workspaceId, workspace_name: 'Design workspace',
+        })) })
       case '/notifications':
         return route.fulfill({ json: { items: [], cursor: 0, next_before: 0 } })
       case '/events':
@@ -219,6 +224,193 @@ test('Kanban lanes scroll independently and support dragging and keyboard moves'
   await todo.locator('.task-card').last().getByRole('button', { name: /Move .*Layout task 24/ }).press('Enter')
   await page.getByRole('menuitem', { name: 'Move up' }).press('Enter')
   expect((await keyboardRequest).postDataJSON()).toMatchObject({ status: 'todo', before_id: 'layout-task-23' })
+})
+
+async function chooseSort(page: Page, label: string, option: string) {
+  await page.getByRole('combobox', { name: label, exact: true }).press('Enter')
+  await page.getByRole('option', { name: option, exact: true }).click()
+}
+
+function sortableWork(tasks: (Partial<Task> & Pick<Task, 'id' | 'title'>)[]): ProjectTasks {
+  return {
+    tasks: tasks.map((task, index) => ({
+      ...sampleTask, rank: index + 1, start_date: null, finish_date: null, ...task,
+    })),
+    dependencies: [],
+    milestones: [],
+  }
+}
+
+test('Project List sorts all three fields and keeps filters when switching views', async ({ page }) => {
+  await stubWorkspace(page, sortableWork([
+    { id: 'a', title: 'Zulu', priority: 'high', finish_date: '2026-12-24' },
+    { id: 'b', title: 'Alpha', priority: 'low', finish_date: '2026-12-20' },
+    { id: 'c', title: 'Bravo' },
+    { id: 'd', title: 'Delta', priority: 'high', finish_date: '2026-12-24' },
+    { id: 'e', title: 'Archived', priority: 'high', archived: true },
+    { id: 'f', title: 'Archived undated', archived: true },
+  ]))
+  await page.goto(projectPath + '?view=list')
+  const titles = page.getByRole('list', { name: 'Project tasks' }).locator('.task-title')
+  const defaultOrder = ['Zulu', 'Alpha', 'Bravo', 'Delta']
+  await expect(titles).toHaveText(defaultOrder)
+  for (const [option, expected] of [
+    ['Title · Ascending', ['Alpha', 'Bravo', 'Delta', 'Zulu']],
+    ['Title · Descending', ['Zulu', 'Delta', 'Bravo', 'Alpha']],
+    ['Due date · Ascending', ['Alpha', 'Zulu', 'Delta', 'Bravo']],
+    ['Due date · Descending', ['Zulu', 'Delta', 'Alpha', 'Bravo']],
+    ['Priority · Ascending', ['Alpha', 'Zulu', 'Delta', 'Bravo']],
+    ['Priority · Descending', ['Zulu', 'Delta', 'Alpha', 'Bravo']],
+  ] as const) {
+    await chooseSort(page, 'Sort by', option)
+    await expect(titles).toHaveText([...expected])
+  }
+  await chooseSort(page, 'Filter by priority', 'High')
+  await expect(titles).toHaveText(['Zulu', 'Delta'])
+  await page.getByRole('button', { name: 'Show archived' }).click()
+  await expect(titles).toHaveText(['Archived'])
+  await page.getByRole('tab', { name: 'Kanban' }).click()
+  await expect(page.locator('.board-grid .task-title')).toHaveText(['Zulu', 'Delta'])
+  await page.getByRole('tab', { name: 'List' }).click()
+  await expect(page.getByRole('combobox', { name: 'Sort by' })).toContainText('Priority · Descending')
+  await expect(titles).toHaveText(['Archived'])
+  await page.getByRole('button', { name: 'Show active' }).click()
+  await chooseSort(page, 'Filter by priority', 'All priorities')
+  await chooseSort(page, 'Sort by', 'Default order')
+  await expect(titles).toHaveText(defaultOrder)
+})
+
+test('both My Tasks scopes sort within their existing groups', async ({ page }) => {
+  await stubWorkspace(page, sortableWork([
+    { id: 'a', title: 'Old Zulu', finish_date: '2000-01-01' },
+    { id: 'b', title: 'Old Alpha', finish_date: '2000-01-02' },
+    { id: 'c', title: 'Future Echo', finish_date: '2099-01-01' },
+    { id: 'd', title: 'Future Delta', finish_date: '2099-01-02' },
+    { id: 'e', title: 'Undated Bravo' },
+    { id: 'f', title: 'Done Charlie', status: 'done', finish_date: '2000-01-03' },
+  ]))
+  for (const path of [workspacePath + '/my-tasks', '/my-tasks']) {
+    await page.goto(path)
+    const groups = page.getByRole('main').locator('.page-content section')
+    await expect(groups.getByRole('heading')).toHaveText(['Overdue', 'Upcoming', 'Undated', 'Done'])
+    const titles = groups.locator('li button bdi.block')
+    await expect(titles).toHaveText(['Old Zulu', 'Old Alpha', 'Future Echo', 'Future Delta', 'Undated Bravo', 'Done Charlie'])
+    await chooseSort(page, 'Sort by', 'Title · Ascending')
+    await expect(titles).toHaveText(['Old Alpha', 'Old Zulu', 'Future Delta', 'Future Echo', 'Undated Bravo', 'Done Charlie'])
+    await chooseSort(page, 'Sort by', 'Title · Descending')
+    await expect(titles).toHaveText(['Old Zulu', 'Old Alpha', 'Future Echo', 'Future Delta', 'Undated Bravo', 'Done Charlie'])
+  }
+})
+
+test('Persian title sorting works from the keyboard at narrow widths', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'planee_locale', value: 'fa', url: baseURL! }])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await stubWorkspace(page, sortableWork([
+    { id: 'a', title: 'گزارش' }, { id: 'b', title: 'پایان' }, { id: 'c', title: 'آغاز' },
+  ]))
+  await page.goto(projectPath + '?view=list')
+  const sort = page.getByRole('combobox', { name: 'مرتب‌سازی بر اساس' })
+  await sort.press('Enter')
+  await expect(page.getByRole('option', { name: 'ترتیب پیش‌فرض' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('option', { name: 'عنوان، صعودی' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(sort).toContainText('عنوان، صعودی')
+  await expect(page.locator('.project-task-list .task-title')).toHaveText(['آغاز', 'پایان', 'گزارش'])
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expectBoundedDocument(page)
+})
+
+test('Kanban uses per-lane defaults and translates moves through filtered ranks', async ({ page }) => {
+  const work = sortableWork([
+    { id: 'todo-a', title: 'Todo A', priority: 'high' },
+    { id: 'todo-b', title: 'Todo B', priority: 'high' },
+    { id: 'progress-a', title: 'Progress A', priority: 'high', status: 'progress' },
+    { id: 'hidden', title: 'Progress hidden', status: 'progress' },
+    { id: 'progress-b', title: 'Progress B', priority: 'high', status: 'progress' },
+    { id: 'blocked-a', title: 'Blocked A', priority: 'high', status: 'blocked' },
+    { id: 'blocked-b', title: 'Blocked B', priority: 'high', status: 'blocked' },
+    { id: 'done-a', title: 'Done A', status: 'done' },
+    { id: 'done-b', title: 'Done B', status: 'done' },
+  ])
+  await stubWorkspace(page, work)
+  const moves: { status: Task['status']; before_id?: string; version: number }[] = []
+  let conflict = false
+  await page.route('**/api/v1' + projectAPI + '/tasks/*/move', async route => {
+    const body = route.request().postDataJSON() as typeof moves[number]
+    moves.push(body)
+    if (conflict) return route.fulfill({ status: 409, json: { code: 'boardConflict' } })
+    const task = work.tasks.find(item => route.request().url().endsWith('/' + item.id + '/move'))!
+    const column = work.tasks.filter(item => item.status === body.status && item !== task)
+      .sort((a, b) => a.rank - b.rank)
+    const index = body.before_id ? column.findIndex(item => item.id === body.before_id) : column.length
+    expect(index).toBeGreaterThanOrEqual(0)
+    column.splice(index, 0, task)
+    column.forEach((item, position) => { item.rank = position + 1 })
+    task.status = body.status
+    task.version++
+    return route.fulfill({ json: task })
+  })
+  await page.goto(projectPath)
+  const lanes = page.locator('.board-column')
+  const cards = (index: number) => lanes.nth(index).locator('.task-title')
+  await expect(cards(0)).toHaveText(['Todo A', 'Todo B'])
+  await expect(cards(1)).toHaveText(['Progress B', 'Progress hidden', 'Progress A'])
+  await expect(cards(2)).toHaveText(['Blocked B', 'Blocked A'])
+  await expect(cards(3)).toHaveText(['Done B', 'Done A'])
+  await chooseSort(page, 'Kanban card order', 'Ascending in every lane')
+  await expect(cards(1)).toHaveText(['Progress A', 'Progress hidden', 'Progress B'])
+  await expect(cards(2)).toHaveText(['Blocked A', 'Blocked B'])
+  await expect(cards(3)).toHaveText(['Done A', 'Done B'])
+  await chooseSort(page, 'Kanban card order', 'Descending in every lane')
+  await expect(cards(0)).toHaveText(['Todo B', 'Todo A'])
+  await chooseSort(page, 'Kanban card order', 'Default by status')
+  await expect(cards(0)).toHaveText(['Todo A', 'Todo B'])
+  expect(moves).toHaveLength(0)
+
+  await chooseSort(page, 'Filter by priority', 'High')
+  const card = (title: string) => page.locator('.task-card').filter({ has: page.getByRole('button', { name: title, exact: true }) })
+  await card('Todo B').dragTo(card('Progress A'))
+  await expect(cards(1)).toHaveText(['Progress B', 'Todo B', 'Progress A'])
+  expect(moves.at(-1)).toEqual({ status: 'progress', before_id: 'hidden', version: 1 })
+
+  const menu = card('Todo B').getByRole('button', { name: /Move.*Todo B/ })
+  await menu.press('Enter')
+  await page.getByRole('menuitem', { name: 'Move up' }).press('Enter')
+  await expect(cards(1)).toHaveText(['Todo B', 'Progress B', 'Progress A'])
+  expect(moves.at(-1)).toEqual({ status: 'progress', version: 2 })
+
+  conflict = true
+  await menu.press('Enter')
+  await page.getByRole('menuitem', { name: 'Move down' }).press('Enter')
+  await expect(page.getByRole('alert')).toContainText('destination changed')
+  await expect(cards(1)).toHaveText(['Todo B', 'Progress B', 'Progress A'])
+  conflict = false
+
+  await card('Todo B').dragTo(lanes.nth(3).locator('.board-cards'))
+  await expect(cards(3)).toHaveText(['Todo B'])
+  expect(moves.at(-1)).toEqual({ status: 'done', before_id: 'done-a', version: 3 })
+  await chooseSort(page, 'Filter by priority', 'All priorities')
+  await expect(cards(3)).toHaveText(['Done B', 'Done A', 'Todo B'])
+
+  await card('Todo B').dragTo(card('Todo A'))
+  await expect(cards(0)).toHaveText(['Todo B', 'Todo A'])
+  expect(moves.at(-1)).toEqual({ status: 'todo', before_id: 'todo-a', version: 4 })
+  await menu.press('Enter')
+  await page.getByRole('menuitem', { name: 'Move down' }).press('Enter')
+  await expect(cards(0)).toHaveText(['Todo A', 'Todo B'])
+  expect(moves.at(-1)).toEqual({ status: 'todo', version: 5 })
+})
+
+test('archived projects can change board direction without enabling moves', async ({ page }) => {
+  await stubWorkspace(page, sortableWork([
+    { id: 'a', title: 'Task A' }, { id: 'b', title: 'Task B' },
+  ]), true)
+  await page.goto(projectPath)
+  await chooseSort(page, 'Kanban card order', 'Descending in every lane')
+  await expect(page.locator('.board-grid .task-title')).toHaveText(['Task B', 'Task A'])
+  await expect(page.locator('.task-card[draggable="true"]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Move.*Task [AB]/ })).toHaveCount(0)
 })
 
 for (const locale of ['en', 'fa']) {

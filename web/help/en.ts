@@ -210,7 +210,7 @@ export default {
         "title": "Language, appearance, and calendar",
         "blocks": [
           {
-            "text": "Choose English or فارسی in the language menu or open Settings from the account menu. In Settings, choose a theme and select Gregorian, Jalali, or Follow language for your calendar. These choices are saved in this browser. The calendar applies to dates across Planee, including My activity on the workspace Projects page. Persian uses right-to-left text and Persian numerals. Both languages read and edit the same records."
+            "text": "Choose English or فارسی in the language menu or open Settings from the account menu. In Settings, choose a theme and select Gregorian, Jalali, or Follow language for your calendar. These choices are saved in this browser. The calendar applies to dates across Planee, including Workspace activity on the Projects page. Persian uses right-to-left text and Persian numerals. Both languages read and edit the same records."
           }
         ]
       }
@@ -232,7 +232,7 @@ export default {
             "text": "Use the workspace switcher in the sidebar to change context. Projects lists the projects you can access in that workspace, including archived entries. If Planee shows Your workspaces with no entries, accept a workspace invitation. If the workspace is present but a project is missing, ask its manager to check your project membership."
           },
           {
-            "text": "My activity on the Projects page shows the task changes and comments you made in accessible projects over the past year. Focus, hover over, or tap a day for its count. The calendar uses your browser’s local time zone and the calendar selected in Settings."
+            "text": "Workspace activity on the Projects page shows task changes and comments from people and agents in the projects you can access over the past year. Focus, hover over, or tap a day to see the combined total and separate counts for people and agents. The chart follows your browser’s local time zone and your calendar setting."
           },
           {
             "text": "A workspace Owner or Admin can select New project, enter a project name and optional description, then select Create project. The new project opens with you as a project Manager."
@@ -258,6 +258,9 @@ export default {
           },
           {
             "text": "In Kanban or List, combine the assignee, priority, and label filters. Select Unassigned to find tasks without an assignee. If a task is missing, reset the filters and, in List, check whether you are viewing active or archived tasks."
+          },
+          {
+            "text": "In List, use Sort by to order tasks by title, due date, or priority in either direction. Choose Default order to restore the original order."
           },
           {
             "link": {
@@ -335,6 +338,9 @@ export default {
         "title": "Move or reorder a card",
         "blocks": [
           {
+            "text": "By default, To do shows cards in ascending rank order. In progress, Blocked, and Done show cards in descending rank order. Use Kanban card order to choose the same direction for every lane."
+          },
+          {
             "text": "Drag a card to another column to change status or reorder cards in the same column. With the keyboard, focus the card’s Move task menu and select a status under Move to, or select Move up or Move down. Open a task and edit its status when working in List."
           }
         ]
@@ -400,6 +406,9 @@ export default {
               "Upcoming contains unfinished work due today or later.",
               "Undated contains unfinished work without a finish date. Done contains completed work regardless of its date."
             ]
+          },
+          {
+            "text": "Use Sort by to order tasks within each group by title, due date, or priority in either direction. Default order shows the earliest due dates first."
           },
           {
             "text": "Both views show tasks currently assigned to you in projects you can access. Archived tasks and assignments in archived projects are hidden. For a missing assignment, check the workspace, assignee, archive status, and your project membership. Use Retry if the list failed to load."

@@ -629,6 +629,104 @@
         "description": "Counts task history entries and comments by the signed-in user in projects they can access. Days with zero activity are omitted. The date range must contain 1 to 366 days."
       }
     },
+    "/workspaces/{workspace}/activity": {
+      "get": {
+        "operationId": "workspaceActivity",
+        "summary": "Daily human and agent task activity in accessible workspace projects",
+        "tags": [
+          "Workspace"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "date",
+                      "human_count",
+                      "agent_count"
+                    ],
+                    "properties": {
+                      "date": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "ISO Gregorian date in the requested time zone"
+                      },
+                      "human_count": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                      },
+                      "agent_count": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "Inclusive first date",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "Exclusive end date",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": true,
+            "description": "IANA time zone name",
+            "schema": {
+              "type": "string",
+              "example": "Asia/Tehran"
+            }
+          }
+        ],
+        "description": "Counts task history entries and comments by all actors in projects the signed-in user can access. Days with zero combined activity are omitted. The date range must contain 1 to 366 days."
+      }
+    },
     "/notifications": {
       "get": {
         "operationId": "notifications",

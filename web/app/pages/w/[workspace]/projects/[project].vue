@@ -8,9 +8,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '~/components/ui/tabs'
 import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { sortDirections, sortTasks, type SortDirection, type TaskSort } from '~/lib/taskSort'
 import { priorities, stages, type Person, type Project, type ProjectTasks, type Task, type Conversation } from '~/lib/types'
 
 const { dateLabel } = usePlaneeFormats()
+const { locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { notifications, projectVersion } = usePlanee()
@@ -32,6 +34,12 @@ const priority = ref('all')
 const label = ref('all')
 const labels = computed(() => [...new Set(model.value.tasks.flatMap(task => task.labels))].sort())
 const showArchived = ref(false)
+const listSort = ref<TaskSort>('default')
+const boardSort = ref<'default' | SortDirection>('default')
+watch(base, () => {
+  listSort.value = 'default'
+  boardSort.value = 'default'
+})
 const creating = ref(false)
 const creationStatus = ref<Task['status']>('todo')
 const editId = computed(() => typeof route.query.task === 'string' ? route.query.task : undefined)
@@ -51,10 +59,14 @@ const chatStatus = ref<'loading' | 'ready' | 'unavailable' | 'failed'>('loading'
 const chatError = ref('')
 const chatAttempt = ref(0)
 const settings = reactive({ name:'', description:'', archived:false })
-const visible = computed(() => model.value.tasks.filter(task => (showArchived.value ? task.archived : !task.archived)
-  && (assignee.value === 'all' || (task.assignee_id || 'none') === assignee.value)
+const matching = computed(() => model.value.tasks.filter(task =>
+  (assignee.value === 'all' || (task.assignee_id || 'none') === assignee.value)
   && (priority.value === 'all' || task.priority === priority.value)
   && (label.value === 'all' || task.labels.includes(label.value.slice('label:'.length)))))
+const boardTasks = computed(() => matching.value.filter(task => !task.archived))
+const listTasks = computed(() => sortTasks(
+  matching.value.filter(task => task.archived === showArchived.value), listSort.value, locale.value,
+))
 const readonly = computed(() => Boolean(project.value?.archived))
 const observedRevision = ref<number>()
 const settingsRevision = ref<number>()
@@ -310,15 +322,23 @@ async function saveSettings(archived = settings.archived) {
         <Select v-model="assignee"><SelectTrigger :aria-label="$t('ui.filterByAssignee')" class="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allAssignees') }}</SelectItem><SelectItem value="none">{{ $t('ui.unassigned') }}</SelectItem><SelectItem v-for="person in people" :key="person.id" :value="person.id"><bdi>{{ person.name }}</bdi></SelectItem></SelectContent></Select>
         <Select v-model="priority"><SelectTrigger :aria-label="$t('ui.filterByPriority')" class="w-36 capitalize"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allPriorities') }}</SelectItem><SelectItem v-for="item in priorities" :key="item" :value="item" class="capitalize">{{ $t('priority.' + item) }}</SelectItem></SelectContent></Select>
         <Select v-if="labels.length" v-model="label"><SelectTrigger :aria-label="$t('ui.filterByLabel')" class="w-36"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{{ $t('ui.allLabels') }}</SelectItem><SelectItem v-for="item in labels" :key="item" :value="'label:' + item">{{ item }}</SelectItem></SelectContent></Select>
+        <Select v-if="activeView === 'board'" v-model="boardSort">
+          <SelectTrigger :aria-label="$t('sort.boardLabel')"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">{{ $t('sort.byStatus') }}</SelectItem>
+            <SelectItem v-for="direction in sortDirections" :key="direction" :value="direction">{{ $t('sort.board.' + direction) }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <TaskSortSelect v-else v-model="listSort" />
         <Button v-if="activeView === 'list'" size="sm" variant="ghost" :aria-pressed="showArchived" @click="showArchived = !showArchived"><Archive :size="15" aria-hidden="true" /> {{ showArchived ? $t('ui.showActive') : $t('ui.showArchived') }}</Button>
       </div>
-      <TaskBoard v-if="activeView === 'board'" :tasks="visible.filter(t => !t.archived)" :people="people" :readonly="readonly" @edit="edit" @create="create" @move="move" />
+      <TaskBoard v-if="activeView === 'board'" :tasks="model.tasks" :visible-tasks="boardTasks" :sort="boardSort" :people="people" :readonly="readonly" @edit="edit" @create="create" @move="move" />
       <LazyProjectGantt v-else-if="activeView === 'gantt'" :tasks="model.tasks" :dependencies="model.dependencies" :milestones="model.milestones" :base="base" :readonly="readonly" :revision="project.revision" @edit="edit" @patch-dates="patchDates" @changed="refresh" />
       <AgingWorkList v-else-if="activeView === 'aging'" :base="base" :people="people" :revision="agingRevision" @open="edit" />
       <section v-else-if="activeView === 'list'" class="project-task-list" :aria-label="$t('ui.projectTasks')">
-        <EmptyState v-if="!visible.length" :title="$t(showArchived ? 'ui.noArchivedTasks' : 'ui.noMatchingTasks')"><template #icon><List /></template></EmptyState>
+        <EmptyState v-if="!listTasks.length" :title="$t(showArchived ? 'ui.noArchivedTasks' : 'ui.noMatchingTasks')"><template #icon><List /></template></EmptyState>
         <Card as="ul" v-else class="project-scroll min-h-0 flex-1 divide-y block gap-0 overflow-y-auto py-0 shadow-none" tabindex="0" :aria-label="$t('ui.projectTasks')">
-          <li v-for="task in visible" :key="task.id" class="flex flex-wrap items-center gap-2 px-4 py-3">
+          <li v-for="task in listTasks" :key="task.id" class="flex flex-wrap items-center gap-2 px-4 py-3">
             <Button variant="link" class="h-auto min-w-0 flex-1 justify-start whitespace-normal p-0 text-start text-card-foreground" type="button" @click="edit(task.id)"><bdi class="task-title min-w-0">{{ task.title }}</bdi></Button>
             <span class="text-xs font-medium [color:var(--item-status)]" :class="stages.find(stage => stage.id === task.status)?.color">{{ $t('status.' + task.status) }}</span>
             <span v-if="task.finish_date" class="text-xs text-muted-foreground">{{ dateLabel(task.finish_date) }}</span>

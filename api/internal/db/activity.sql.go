@@ -11,6 +11,68 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const visibleWorkspaceActivity = `-- name: VisibleWorkspaceActivity :many
+WITH local_entries AS (
+    SELECT (e.created_at AT TIME ZONE $3::text)::date AS activity_date, u.kind
+    FROM project_members m
+    JOIN tasks t ON t.project_id = m.project_id
+    JOIN task_entries e ON e.task_id = t.id
+    JOIN users u ON u.id = e.actor_id
+    WHERE m.user_id = $4
+      AND m.workspace_id = $5
+      -- Bound the timestamp scan before filtering by the exact local dates.
+      AND e.created_at >= ($1::date::timestamp AT TIME ZONE 'UTC') - interval '24 hours'
+      AND e.created_at < ($2::date::timestamp AT TIME ZONE 'UTC') + interval '24 hours'
+)
+SELECT activity_date AS date,
+       count(*) FILTER (WHERE kind = 'human') AS human_count,
+       count(*) FILTER (WHERE kind = 'agent') AS agent_count
+FROM local_entries
+WHERE activity_date >= $1::date AND activity_date < $2::date
+GROUP BY activity_date
+ORDER BY activity_date
+`
+
+type VisibleWorkspaceActivityParams struct {
+	FromDate    pgtype.Date `json:"from_date"`
+	ToDate      pgtype.Date `json:"to_date"`
+	Zone        string      `json:"zone"`
+	ViewerID    string      `json:"viewer_id"`
+	WorkspaceID string      `json:"workspace_id"`
+}
+
+type VisibleWorkspaceActivityRow struct {
+	Date       pgtype.Date `json:"date"`
+	HumanCount int64       `json:"human_count"`
+	AgentCount int64       `json:"agent_count"`
+}
+
+func (q *Queries) VisibleWorkspaceActivity(ctx context.Context, arg VisibleWorkspaceActivityParams) ([]VisibleWorkspaceActivityRow, error) {
+	rows, err := q.db.Query(ctx, visibleWorkspaceActivity,
+		arg.FromDate,
+		arg.ToDate,
+		arg.Zone,
+		arg.ViewerID,
+		arg.WorkspaceID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VisibleWorkspaceActivityRow{}
+	for rows.Next() {
+		var i VisibleWorkspaceActivityRow
+		if err := rows.Scan(&i.Date, &i.HumanCount, &i.AgentCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const workspaceActivity = `-- name: WorkspaceActivity :many
 WITH local_entries AS (
     SELECT (e.created_at AT TIME ZONE $3::text)::date AS activity_date

@@ -4,9 +4,16 @@ import { Card } from '~/components/ui/card'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
+import { compareStrings, type SortDirection } from '~/lib/taskSort'
 import { stages, type Person, type Task } from '~/lib/types'
 const { dateLabel } = usePlaneeFormats()
-const props = defineProps<{ tasks: Task[]; people: Person[]; readonly?: boolean }>()
+const props = defineProps<{
+  tasks: Task[]
+  visibleTasks: Task[]
+  sort: 'default' | SortDirection
+  people: Person[]
+  readonly?: boolean
+}>()
 const emit = defineEmits<{
   create:[status: Task['status']]
   edit:[id: string]
@@ -15,12 +22,31 @@ const emit = defineEmits<{
 const dragged = ref<Task>()
 const dragTarget = ref('')
 const names = computed(() => new Map(props.people.map(person => [person.id, person.name])))
-const columns = computed(() => {
+const orderedColumns = computed(() => {
   const groups: Record<Task['status'], Task[]> = { todo: [], progress: [], blocked: [], done: [] }
-  for (const task of props.tasks) groups[task.status].push(task)
-  for (const items of Object.values(groups)) items.sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id))
+  for (const task of props.tasks) {
+    if (!task.archived) groups[task.status].push(task)
+  }
+  for (const stage of stages) {
+    const items = groups[stage.id]
+    items.sort((a, b) => a.rank - b.rank || compareStrings(a.id, b.id))
+    if (isDescending(stage.id)) items.reverse()
+  }
   return groups
 })
+const visibleIds = computed(() => new Set(props.visibleTasks.map(task => task.id)))
+const columns = computed(() => ({
+  todo: orderedColumns.value.todo.filter(isVisible),
+  progress: orderedColumns.value.progress.filter(isVisible),
+  blocked: orderedColumns.value.blocked.filter(isVisible),
+  done: orderedColumns.value.done.filter(isVisible),
+}))
+
+function isVisible(task: Task) { return visibleIds.value.has(task.id) }
+
+function isDescending(status: Task['status']) {
+  return props.sort === 'default' ? status !== 'todo' : props.sort === 'desc'
+}
 
 function dragStart(event: DragEvent, task: Task) {
   if (props.readonly) return
@@ -28,17 +54,32 @@ function dragStart(event: DragEvent, task: Task) {
   event.dataTransfer?.setData('text/plain', task.id)
 }
 
-function drop(status: Task['status'], before?: string) {
-  const task = dragged.value
-  if (task && task.id !== before && !props.readonly) emit('move', task, status, before)
+function drop(status: Task['status'], targetId?: string) {
+  if (dragged.value) place(dragged.value, status, targetId)
   dragEnd()
 }
 
 function dragEnd() { dragged.value = undefined; dragTarget.value = '' }
+
+function place(task: Task, status: Task['status'], targetId?: string, after = false) {
+  if (props.readonly || task.id === targetId) return
+  const column = orderedColumns.value[status].filter(item => item.id !== task.id)
+  let position = column.length
+  if (targetId !== undefined) {
+    const index = column.findIndex(item => item.id === targetId)
+    if (index === -1) return
+    position = after ? index + 1 : index
+  }
+  // The move endpoint inserts before an anchor in ascending rank order.
+  const before = column[isDescending(status) ? position - 1 : position]?.id
+  emit('move', task, status, before)
+}
+
 function shift(task: Task, direction: -1 | 1) {
   const items = columns.value[task.status]
   const index = items.findIndex(item => item.id === task.id)
-  emit('move', task, task.status, items[index + (direction < 0 ? -1 : 2)]?.id)
+  const neighbor = items[index + direction]
+  if (index !== -1 && neighbor) place(task, task.status, neighbor.id, direction === 1)
 }
 </script>
 

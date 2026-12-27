@@ -1,11 +1,29 @@
 {
+  "sort": {
+    "label": "Sort by",
+    "defaultOrder": "Default order",
+    "option": "{field} · {direction}",
+    "title": "Title",
+    "dueDate": "Due date",
+    "priority": "Priority",
+    "asc": "Ascending",
+    "desc": "Descending",
+    "boardLabel": "Kanban card order",
+    "byStatus": "Default by status",
+    "board": {
+      "asc": "Ascending in every lane",
+      "desc": "Descending in every lane"
+    }
+  },
   "workspaceActivity": {
-    "title": "My activity",
-    "description": "Your task changes and comments in this workspace.",
+    "title": "Workspace activity",
+    "description": "Task changes and comments in the projects you can access.",
     "actions": "{count} action | {count} actions",
-    "day": "{date} · {count}",
+    "day": "{date} · {count} (Human: {human}, Agent: {agent})",
+    "range": "{from} – {to}",
     "loading": "Loading activity…",
-    "loadFailed": "Could not load your activity.",
+    "loadFailed": "Could not load workspace activity.",
+    "timeout": "Loading workspace activity took too long.",
     "retry": "Retry",
     "legend": "Actions per day",
     "zero": "0",

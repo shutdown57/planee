@@ -24,7 +24,7 @@ async function invite(page: Page, address: string) {
   return invitation.inputValue()
 }
 
-test('project invitations, shared scheduling, SSE and WebSocket chat', async ({ page: owner, browser }) => {
+test('project invitations, shared activity and scheduling, SSE and WebSocket chat', async ({ page: owner, browser, request }) => {
   test.skip(!ownerLink, 'Set PLANEE_TEST_OWNER_LINK to a fresh development bootstrap invitation.')
   const colleague = await browser.newContext()
   const member = await colleague.newPage()
@@ -101,6 +101,44 @@ test('project invitations, shared scheduling, SSE and WebSocket chat', async ({ 
     .getByRole('button', { name: 'Approve design & copy', exact: true })).toBeVisible()
   await assignmentProject.close()
   await taskDetails.getByRole('button', { name: 'Close', exact: true }).click()
+
+  const project = new URL(projectURL)
+  const workspacePath = project.pathname.split('/projects/')[0]!
+  const projectAPI = '/api/v1' + project.pathname.replace(/^\/w\//, '/workspaces/')
+  const workspaceAPI = projectAPI.split('/projects/')[0]!
+  const headers = { Origin: project.origin }
+  const registered = await owner.request.post(workspaceAPI + '/agents', { headers, data: { name: 'Activity agent' } })
+  expect(registered.status()).toBe(201)
+  const { id: agentID } = await registered.json()
+  const issued = await owner.request.post(workspaceAPI + '/agents/' + agentID + '/token', { headers })
+  expect(issued.status()).toBe(201)
+  const { token } = await issued.json()
+  const granted = await owner.request.post(projectAPI + '/agents/' + agentID, { headers, data: { role: 'contributor' } })
+  expect(granted.status()).toBe(204)
+  const permissions = await owner.request.put(projectAPI + '/agents/' + agentID + '/grants', {
+    headers, data: { grants: ['tasks'] },
+  })
+  expect(permissions.status()).toBe(204)
+
+  const dashboard = await owner.context().newPage()
+  await dashboard.clock.install()
+  await dashboard.goto(workspacePath)
+  const activity = dashboard.getByRole('region', { name: 'Workspace activity' })
+  await expect(activity.getByText('4 actions', { exact: true })).toBeVisible()
+  const agentTask = await request.post(projectAPI.replace('/api/v1/', '/api/v1/agent/') + '/tasks', {
+    headers: { Authorization: 'Bearer ' + token, 'Idempotency-Key': 'activity-chart-agent-task' },
+    data: { title: 'Review activity chart' },
+  })
+  expect(agentTask.status()).toBe(201)
+  await dashboard.clock.fastForward(60_000)
+  const expectCombinedActivity = async () => {
+    await expect(activity.getByText('5 actions', { exact: true })).toBeVisible()
+    await expect(activity.getByRole('gridcell', { name: /5 actions \(Human: 4, Agent: 1\)/ })).toBeVisible()
+  }
+  await expectCombinedActivity()
+  await dashboard.reload()
+  await expectCombinedActivity()
+  await dashboard.close()
 
   await owner.getByRole('button', { name: 'New task', exact: true }).click()
   await owner.getByLabel('Title', { exact: true }).fill('Ship the project')

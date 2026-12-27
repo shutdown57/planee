@@ -13,46 +13,75 @@ const scroller = useTemplateRef('scroller')
 const timeZone = ref(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
 const localToday = ref(today(timeZone.value).toString())
 const range = computed(() => activityCalendar(localToday.value, calendar.value))
+interface ActivityDay { date: string; human_count: number; agent_count: number }
+const emptyDay = { human_count: 0, agent_count: 0 }
 const refresh = ref(0)
-const counts = shallowRef<Map<string, number>>()
+const counts = shallowRef<Map<string, ActivityDay>>()
 const error = ref('')
 const selected = ref(localToday.value)
 const hovered = ref('')
+let activeRequest: AbortController | undefined
+let refreshTimer: ReturnType<typeof setInterval>
 let midnightTimer: ReturnType<typeof setTimeout>
+let followLatest = true
 
 function refreshActivity() {
+  if (document.visibilityState !== 'visible') return
   timeZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   const date = today(timeZone.value)
   localToday.value = date.toString()
-  refresh.value++
+  if (!activeRequest) refresh.value++
   clearTimeout(midnightTimer)
   const midnight = date.add({ days: 1 }).toDate(timeZone.value).getTime()
   midnightTimer = setTimeout(refreshActivity, Math.max(1000, midnight - Date.now() + 100))
 }
 onMounted(() => {
   refreshActivity()
+  refreshTimer = setInterval(refreshActivity, 60_000)
   window.addEventListener('focus', refreshActivity)
+  document.addEventListener('visibilitychange', refreshActivity)
 })
 onUnmounted(() => {
   window.removeEventListener('focus', refreshActivity)
+  document.removeEventListener('visibilitychange', refreshActivity)
+  clearInterval(refreshTimer)
   clearTimeout(midnightTimer)
 })
 
 const request = computed(() => {
   const { from, to } = range.value
-  return `/workspaces/${props.workspaceId}/my-activity?${new URLSearchParams({ from, to, tz: timeZone.value })}`
+  return `/workspaces/${props.workspaceId}/activity?${new URLSearchParams({ from, to, tz: timeZone.value })}`
 })
 watch([request, () => props.userId, refresh], async ([path, userId], previous, onCleanup) => {
   if (!previous || path !== previous[0] || userId !== previous[1]) counts.value = undefined
   error.value = ''
-  if (!refresh.value) return
+  if (!refresh.value || document.visibilityState !== 'visible') return
   const abort = new AbortController()
-  onCleanup(() => abort.abort())
+  activeRequest = abort
+  let timedOut = false
+  const timeout = setTimeout(() => {
+    timedOut = true
+    abort.abort()
+  }, 15_000)
+  onCleanup(() => {
+    clearTimeout(timeout)
+    abort.abort()
+    if (activeRequest === abort) activeRequest = undefined
+  })
+  const isCurrent = () => activeRequest === abort && request.value === path && props.userId === userId
   try {
-    const days = await api<{ date: string; count: number }[]>(path, { signal: abort.signal })
-    if (!abort.signal.aborted) counts.value = new Map(days.map(day => [day.date, day.count]))
+    const days = await api<ActivityDay[]>(path, { signal: abort.signal })
+    if (isCurrent() && !abort.signal.aborted) {
+      counts.value = new Map(days.map(day => [day.date, day]))
+    }
   } catch (e) {
-    if (!abort.signal.aborted) error.value = errorKey(e)
+    if (isCurrent() && (timedOut || !abort.signal.aborted)) {
+      if (e instanceof RequestError && [401, 403, 404].includes(e.status)) counts.value = undefined
+      error.value = timedOut ? 'workspaceActivity.timeout' : errorKey(e)
+    }
+  } finally {
+    clearTimeout(timeout)
+    if (activeRequest === abort) activeRequest = undefined
   }
 })
 
@@ -60,8 +89,32 @@ watch([() => props.workspaceId, () => props.userId, calendar, localToday], () =>
   selected.value = localToday.value
   hovered.value = ''
 })
-watch([scroller, () => localeProperties.value.dir], ([element, dir]) => {
-  if (element) element.scrollLeft = (dir === 'rtl' ? -1 : 1) * element.scrollWidth
+
+function scrollToLatest() {
+  const element = scroller.value
+  if (!element) return
+  const direction = localeProperties.value.dir === 'rtl' ? -1 : 1
+  element.scrollLeft = direction * element.scrollWidth
+}
+
+function rememberScrollPosition() {
+  const element = scroller.value
+  if (!element) return
+  followLatest = element.scrollWidth - element.clientWidth - Math.abs(element.scrollLeft) <= 2
+}
+
+watch([scroller, () => localeProperties.value.dir, calendar], ([element], _, onCleanup) => {
+  if (!element) return
+  followLatest = true
+  scrollToLatest()
+  const observer = new ResizeObserver(() => {
+    if (followLatest) scrollToLatest()
+  })
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+watch(localToday, () => {
+  if (followLatest) scrollToLatest()
 }, { flush: 'post' })
 
 function format(options: Intl.DateTimeFormatOptions) {
@@ -79,23 +132,39 @@ const weekdays = computed(() => {
   const first = calendar.value === 'persian' ? 4 : 5
   return Array.from({ length: 7 }, (_, row) => weekdayFormat.value.format(new Date(Date.UTC(2025, 0, first + row))))
 })
-const rangeLabel = computed(() => dateFormat.value.formatRange(
-  new Date(range.value.from), new Date(localToday.value),
-))
+const rangeLabel = computed(() => {
+  const formatter = dateFormat.value
+  const from = new Date(range.value.from)
+  const to = new Date(localToday.value)
+  return typeof formatter.formatRange === 'function'
+    ? formatter.formatRange(from, to)
+    : t('workspaceActivity.range', { from: formatter.format(from), to: formatter.format(to) })
+})
 
-function count(date: string) {
-  return counts.value?.get(date) ?? 0
+function dayCounts(date: string) {
+  return counts.value?.get(date) ?? emptyDay
 }
 
-const total = computed(() => Array.from(counts.value?.values() ?? []).reduce((sum, value) => sum + value, 0))
+function count(date: string) {
+  const day = dayCounts(date)
+  return day.human_count + day.agent_count
+}
+
+const total = computed(() => range.value.dates.reduce((sum, date) => sum + count(date), 0))
 
 function actionCount(value: number) {
   return t('workspaceActivity.actions', { count: n(value, 'count') }, value)
 }
 
-const dayLabels = computed(() => new Map(range.value.dates.map(date => [
-  date, t('workspaceActivity.day', { date: dayFormat.value.format(new Date(date)), count: actionCount(count(date)) }),
-])))
+const dayLabels = computed(() => new Map(range.value.dates.map(date => {
+  const day = dayCounts(date)
+  return [date, t('workspaceActivity.day', {
+    date: dayFormat.value.format(new Date(date)),
+    count: actionCount(day.human_count + day.agent_count),
+    human: n(day.human_count, 'count'),
+    agent: n(day.agent_count, 'count'),
+  })]
+})))
 
 function navigateGrid(event: KeyboardEvent, date: string) {
   if (event.altKey || event.shiftKey || event.metaKey || (event.ctrlKey && !['Home', 'End'].includes(event.key))) return
@@ -128,9 +197,12 @@ function selectDate(event: MouseEvent, date: string) {
 
 <template>
   <Card class="activity-card mb-4 min-w-0 gap-4 sm:mb-5" role="region" :aria-labelledby="titleId">
-    <CardHeader class="gap-1">
-      <h2 :id="titleId" class="font-semibold">{{ $t('workspaceActivity.title') }}</h2>
-      <p :id="descriptionId" class="text-sm text-muted-foreground">{{ $t('workspaceActivity.description') }}</p>
+    <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-2">
+      <div class="min-w-0 space-y-1">
+        <h2 :id="titleId" class="font-semibold">{{ $t('workspaceActivity.title') }}</h2>
+        <p :id="descriptionId" class="text-sm text-muted-foreground">{{ $t('workspaceActivity.description') }}</p>
+      </div>
+      <Button v-if="!error" size="sm" variant="outline" @click="refreshActivity">{{ $t('ui.refresh') }}</Button>
     </CardHeader>
     <CardContent class="min-w-0">
       <div v-if="error" class="mb-3 flex flex-wrap items-center gap-2">
@@ -143,7 +215,7 @@ function selectDate(event: MouseEvent, date: string) {
           <p class="text-sm font-medium">{{ actionCount(total) }}</p>
           <p class="text-xs text-muted-foreground">{{ rangeLabel }}</p>
         </div>
-        <div ref="scroller" class="activity-scroll" :style="{ '--weeks': range.weeks }">
+        <div ref="scroller" class="activity-scroll" :style="{ '--weeks': range.weeks }" @scroll.passive="rememberScrollPosition">
           <div class="activity-row activity-months" aria-hidden="true">
             <span
               v-for="{ week, date } in range.months" :key="date"
@@ -196,7 +268,7 @@ function selectDate(event: MouseEvent, date: string) {
   --heat-4: #115c51;
 }
 
-:global(.dark) .activity-card {
+.dark .activity-card {
   --heat-0: #2a394b;
   --heat-1: #23594f;
   --heat-2: #287c69;
