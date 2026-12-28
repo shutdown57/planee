@@ -148,6 +148,11 @@ func (a *App) setCookie(c fiber.Ctx, value string, maxAge int) {
 	})
 }
 
+// accountSuspended is only returned after the correct password, so it does not reveal which accounts exist.
+func accountSuspended() error {
+	return problem(403, "accountSuspended", "This account is suspended. Contact your Planee administrator.")
+}
+
 func (a *App) login(c fiber.Ctx) error {
 	var form struct{ Email, Password string }
 	if err := input(c, &form); err != nil {
@@ -179,6 +184,9 @@ func (a *App) login(c fiber.Ctx) error {
 		}
 		if current.PasswordHash != user.PasswordHash {
 			return problem(401, "retrySignIn", "Try signing in again")
+		}
+		if current.SuspendedAt.Valid {
+			return accountSuspended()
 		}
 		if err := q.CreateSession(ctx, db.CreateSessionParams{TokenHash: token, UserID: user.ID}); err != nil {
 			return err
@@ -227,7 +235,7 @@ func (a *App) forgot(c fiber.Ctx) error {
 		return c.SendStatus(204)
 	}
 	user, err := a.q.UserByEmail(c.Context(), email)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && user.SuspendedAt.Valid) {
 		return c.SendStatus(204)
 	}
 	if err != nil {
@@ -237,10 +245,14 @@ func (a *App) forgot(c fiber.Ctx) error {
 	if err := a.q.CreatePasswordReset(c.Context(), db.CreatePasswordResetParams{TokenHash: digest(value), UserID: user.ID}); err != nil {
 		return err
 	}
-	if err := a.sendMail(user.Email, "Reset your Planee password", "بازنشانی گذرواژهٔ Planee", "/reset#"+value); err != nil {
+	if err := a.sendResetMail(user.Email, value); err != nil {
 		slog.Warn("reset email could not be sent", "error", err)
 	}
 	return c.SendStatus(204)
+}
+
+func (a *App) sendResetMail(email, token string) error {
+	return a.sendMail(email, "Reset your Planee password", "بازنشانی گذرواژهٔ Planee", "/reset#"+token)
 }
 
 // PasswordResetLink is called by the operator CLI, for people who cannot receive a reset email.
@@ -255,6 +267,9 @@ func (a *App) PasswordResetLink(ctx context.Context, email string) (string, erro
 	}
 	if err != nil {
 		return "", err
+	}
+	if user.SuspendedAt.Valid {
+		return "", errors.New("this account is suspended; reactivate it first")
 	}
 	value := secret()
 	if err := a.q.CreatePasswordReset(ctx, db.CreatePasswordResetParams{TokenHash: digest(value), UserID: user.ID}); err != nil {

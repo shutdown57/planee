@@ -249,7 +249,7 @@ const destination = computed(() => {
                 <ul v-else-if="'list' in block" class="list-disc space-y-2 ps-6 leading-relaxed">
                   <li v-for="item in block.list" :key="item"><HelpInline :text="item" /></li>
                 </ul>
-                <HelpCode v-else-if="'command' in block" :text="helpDocument.commands[block.command]" />
+                <HelpCode v-else-if="'command' in block" :text="helpDocument.commands[block.command]" :shell="block.command.startsWith('windows') ? 'PowerShell' : 'Bash / Zsh'" />
                 <HelpCode v-else-if="'prompt' in block" :text="block.prompt" prompt />
                 <p v-else-if="'asset' in block">
                   <Button as-child variant="outline" class="min-h-11 max-w-full whitespace-normal text-start">

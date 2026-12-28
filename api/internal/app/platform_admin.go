@@ -29,6 +29,10 @@ func (a *App) SetPlatformAdmin(ctx context.Context, email string, grant bool) (b
 		action := "revoke"
 		if grant {
 			action = "grant"
+			// Suspended admins could only be reactivated here, because the web app cannot change Platform Admins.
+			if user.SuspendedAt.Valid {
+				return errors.New("this account is suspended; reactivate it in Planee first")
+			}
 			rows, err = q.GrantPlatformAdmin(ctx, user.ID)
 		} else {
 			rows, err = q.RevokePlatformAdmin(ctx, user.ID)

@@ -7,19 +7,22 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const auditPlatformAdminChange = `-- name: AuditPlatformAdminChange :exec
-INSERT INTO platform_admin_events (user_id, action) VALUES ($1, $2)
+INSERT INTO platform_admin_events (user_id, action, actor_id) VALUES ($1, $2, $3)
 `
 
 type AuditPlatformAdminChangeParams struct {
-	UserID string `json:"user_id"`
-	Action string `json:"action"`
+	UserID  string  `json:"user_id"`
+	Action  string  `json:"action"`
+	ActorID *string `json:"actor_id"`
 }
 
 func (q *Queries) AuditPlatformAdminChange(ctx context.Context, arg AuditPlatformAdminChangeParams) error {
-	_, err := q.db.Exec(ctx, auditPlatformAdminChange, arg.UserID, arg.Action)
+	_, err := q.db.Exec(ctx, auditPlatformAdminChange, arg.UserID, arg.Action, arg.ActorID)
 	return err
 }
 
@@ -35,12 +38,173 @@ func (q *Queries) GrantPlatformAdmin(ctx context.Context, userID string) (int64,
 	return result.RowsAffected(), nil
 }
 
+const isPlatformAdmin = `-- name: IsPlatformAdmin :one
+SELECT EXISTS (SELECT 1 FROM platform_admins WHERE user_id = $1)
+`
+
+func (q *Queries) IsPlatformAdmin(ctx context.Context, userID string) (bool, error) {
+	row := q.db.QueryRow(ctx, isPlatformAdmin, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listUsers = `-- name: ListUsers :many
+SELECT u.id, u.email, u.name, u.suspended_at, u.last_sign_in_at,
+EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin,
+ARRAY(SELECT w.name FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+WHERE m.user_id = u.id ORDER BY w.name, w.id)::text[] AS workspaces
+FROM users u
+WHERE u.kind = 'human' AND u.email > $1
+AND ($2::text = '' OR strpos(lower(u.name || ' ' || u.email), lower($2)) > 0)
+AND CASE $3::text
+WHEN 'active' THEN u.suspended_at IS NULL
+WHEN 'suspended' THEN u.suspended_at IS NOT NULL
+WHEN 'admin' THEN EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id)
+ELSE true END
+ORDER BY u.email LIMIT $4
+`
+
+type ListUsersParams struct {
+	After    string `json:"after"`
+	Search   string `json:"search"`
+	Filter   string `json:"filter"`
+	PageSize int32  `json:"page_size"`
+}
+
+type ListUsersRow struct {
+	ID            string             `json:"id"`
+	Email         string             `json:"email"`
+	Name          string             `json:"name"`
+	SuspendedAt   pgtype.Timestamptz `json:"suspended_at"`
+	LastSignInAt  pgtype.Timestamptz `json:"last_sign_in_at"`
+	PlatformAdmin bool               `json:"platform_admin"`
+	Workspaces    []string           `json:"workspaces"`
+}
+
+func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
+	rows, err := q.db.Query(ctx, listUsers,
+		arg.After,
+		arg.Search,
+		arg.Filter,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUsersRow{}
+	for rows.Next() {
+		var i ListUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Name,
+			&i.SuspendedAt,
+			&i.LastSignInAt,
+			&i.PlatformAdmin,
+			&i.Workspaces,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUserByID = `-- name: LockUserByID :one
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at FROM users WHERE id = $1 AND kind = 'human' FOR UPDATE
+`
+
+func (q *Queries) LockUserByID(ctx context.Context, id string) (User, error) {
+	row := q.db.QueryRow(ctx, lockUserByID, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PasswordHash,
+		&i.EventCounter,
+		&i.Kind,
+		&i.SuspendedAt,
+		&i.LastSignInAt,
+	)
+	return i, err
+}
+
+const platformAdminEvents = `-- name: PlatformAdminEvents :many
+SELECT e.id, a.name AS actor_name, e.action, u.email AS subject, e.created_at
+FROM platform_admin_events e JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor_id
+ORDER BY e.id DESC LIMIT 100
+`
+
+type PlatformAdminEventsRow struct {
+	ID        int64              `json:"id"`
+	ActorName *string            `json:"actor_name"`
+	Action    string             `json:"action"`
+	Subject   string             `json:"subject"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) PlatformAdminEvents(ctx context.Context) ([]PlatformAdminEventsRow, error) {
+	rows, err := q.db.Query(ctx, platformAdminEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformAdminEventsRow{}
+	for rows.Next() {
+		var i PlatformAdminEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ActorName,
+			&i.Action,
+			&i.Subject,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reactivateUser = `-- name: ReactivateUser :execrows
+UPDATE users SET suspended_at = NULL WHERE id = $1 AND suspended_at IS NOT NULL
+`
+
+func (q *Queries) ReactivateUser(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, reactivateUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokePlatformAdmin = `-- name: RevokePlatformAdmin :execrows
 DELETE FROM platform_admins WHERE user_id = $1
 `
 
 func (q *Queries) RevokePlatformAdmin(ctx context.Context, userID string) (int64, error) {
 	result, err := q.db.Exec(ctx, revokePlatformAdmin, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const suspendUser = `-- name: SuspendUser :execrows
+UPDATE users SET suspended_at = now() WHERE id = $1 AND suspended_at IS NULL
+`
+
+func (q *Queries) SuspendUser(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, suspendUser, id)
 	if err != nil {
 		return 0, err
 	}

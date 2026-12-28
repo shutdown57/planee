@@ -88,7 +88,8 @@ func (s Store) Configure(ctx context.Context, name, origin, token string) error 
 	if err != nil {
 		return err
 	}
-	token = strings.TrimSpace(token)
+	// Windows PowerShell can put a byte order mark before piped text.
+	token = strings.TrimSpace(strings.TrimPrefix(token, "\ufeff"))
 	if !tokenPattern.MatchString(token) {
 		return errors.New("enter a Planee agent token issued from Workspace Settings")
 	}

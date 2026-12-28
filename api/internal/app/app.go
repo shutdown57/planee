@@ -152,6 +152,14 @@ func (a *App) HTTP() *fiber.App {
 	secured.Get("/events", a.events())
 	secured.Get("/chat/ws", a.chatSocket())
 
+	users := secured.Group("/admin", a.requirePlatformAdmin)
+	users.Get("/users", a.users)
+	users.Put("/users/:user/suspension", a.suspendUser)
+	users.Delete("/users/:user/suspension", a.reactivateUser)
+	users.Post("/users/:user/sign-out", a.signOutUser)
+	users.Post("/users/:user/password-reset", a.resetUserPassword)
+	users.Get("/audit", a.platformAudit)
+
 	w := secured.Group("/workspaces/:workspace")
 	w.Get("/my-tasks", a.workspaceMyTasks)
 	w.Get("/my-activity", a.workspaceActivity)

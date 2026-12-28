@@ -192,6 +192,7 @@ func (q *Queries) CreatePasswordReset(ctx context.Context, arg CreatePasswordRes
 }
 
 const createSession = `-- name: CreateSession :exec
+WITH signed_in AS (UPDATE users SET last_sign_in_at = now() WHERE id = $2)
 INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')
 `
 
@@ -377,7 +378,7 @@ func (q *Queries) LockInvite(ctx context.Context, tokenHash string) (Invitation,
 }
 
 const lockUserByEmail = `-- name: LockUserByEmail :one
-SELECT id, email, name, password_hash, event_counter, kind FROM users WHERE email = $1 AND kind = 'human' FOR UPDATE
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at FROM users WHERE email = $1 AND kind = 'human' FOR UPDATE
 `
 
 func (q *Queries) LockUserByEmail(ctx context.Context, email string) (User, error) {
@@ -390,6 +391,8 @@ func (q *Queries) LockUserByEmail(ctx context.Context, email string) (User, erro
 		&i.PasswordHash,
 		&i.EventCounter,
 		&i.Kind,
+		&i.SuspendedAt,
+		&i.LastSignInAt,
 	)
 	return i, err
 }
@@ -616,7 +619,7 @@ const sessionUser = `-- name: SessionUser :one
 SELECT u.id, u.email, u.name,
 EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin
 FROM users u JOIN sessions s ON s.user_id = u.id
-WHERE s.token_hash = $1 AND s.expires_at > now() AND u.kind = 'human'
+WHERE s.token_hash = $1 AND s.expires_at > now() AND u.kind = 'human' AND u.suspended_at IS NULL
 `
 
 type SessionUserRow struct {
@@ -709,7 +712,7 @@ func (q *Queries) UpdateWorkspaceName(ctx context.Context, arg UpdateWorkspaceNa
 }
 
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, email, name, password_hash, event_counter, kind FROM users WHERE email = $1 AND kind = 'human'
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at FROM users WHERE email = $1 AND kind = 'human'
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -722,6 +725,8 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.PasswordHash,
 		&i.EventCounter,
 		&i.Kind,
+		&i.SuspendedAt,
+		&i.LastSignInAt,
 	)
 	return i, err
 }

@@ -10,15 +10,41 @@ Each client runs a local Planee MCP adapter. Named agent accounts appear in Plan
 
 ## Install the adapter and skill
 
-From the Planee source checkout, using Go 1.27.5 or later:
+Sign in to Planee and open **Help → Connect a coding agent**. Download the adapter for your system and `SKILL.md`:
+
+| File | System |
+| --- | --- |
+| planee-agent-linux-amd64 | Linux on Intel or AMD (`uname -m` shows `x86_64`) |
+| planee-agent-linux-arm64 | Linux on ARM (`uname -m` shows `aarch64`) |
+| planee-agent-windows-amd64.exe | Windows |
+
+On Linux, with both files in Downloads:
 
 ```sh
-mkdir -p "$HOME/.local/bin"
-(cd api && go build -o "$HOME/.local/bin/planee-agent" ./cmd/planee-agent)
-mkdir -p "$HOME/.agents/skills" "$HOME/.claude/skills"
-cp -R skills/planee "$HOME/.agents/skills/"
-cp -R skills/planee "$HOME/.claude/skills/"
+install -Dm755 "$HOME/Downloads/planee-agent-linux-amd64" "$HOME/.local/bin/planee-agent"
+install -Dm644 "$HOME/Downloads/SKILL.md" "$HOME/.agents/skills/planee/SKILL.md"
+install -Dm644 "$HOME/Downloads/SKILL.md" "$HOME/.claude/skills/planee/SKILL.md"
 ```
+
+On Windows, in PowerShell. The file is not signed, so Windows may show a warning. Continue only if you downloaded it from your own Planee server.
+
+```powershell
+Unblock-File "$HOME\Downloads\planee-agent-windows-amd64.exe"
+New-Item -ItemType Directory -Force "$HOME\.local\bin", "$HOME\.agents\skills\planee", "$HOME\.claude\skills\planee" | Out-Null
+Copy-Item "$HOME\Downloads\planee-agent-windows-amd64.exe" "$HOME\.local\bin\planee-agent.exe"
+Copy-Item "$HOME\Downloads\SKILL.md" "$HOME\.agents\skills\planee\"
+Copy-Item "$HOME\Downloads\SKILL.md" "$HOME\.claude\skills\planee\"
+```
+
+After a Planee update, download both files again and repeat these commands. On Windows, close the coding clients first, because Windows cannot replace a running program.
+
+To build the adapter from a source checkout instead, use Go 1.27.5 or later:
+
+```sh
+(cd api && go build -o "$HOME/.local/bin/planee-agent" ./cmd/planee-agent)
+```
+
+## Configure and register
 
 Save each token from Bash or Zsh with the command below. Paste the token after running the first line. Replace the example origin with your Planee origin. The local Compose stack uses `http://127.0.0.1:4300`.
 
@@ -27,6 +53,14 @@ read -rs PLANEE_SETUP_TOKEN
 printf '%s' "$PLANEE_SETUP_TOKEN" | "$HOME/.local/bin/planee-agent" configure \
   --profile codex --origin https://planee.example.com --token-stdin
 unset PLANEE_SETUP_TOKEN
+```
+
+In PowerShell, also run the first line on its own and paste the token:
+
+```powershell
+$token = Read-Host -AsSecureString "Planee agent token"
+[Net.NetworkCredential]::new("", $token).Password | & "$HOME\.local\bin\planee-agent.exe" configure --profile codex --origin https://planee.example.com --token-stdin
+Remove-Variable token
 ```
 
 Repeat with the other token and `--profile claude`. Profiles use private files in the OS user configuration directory. Processes running under the same OS account may be able to read them. Automation can set `PLANEE_AGENT_CONFIG_DIR` to a dedicated absolute directory. Use the same directory for setup, linking, and the adapter process.
@@ -39,6 +73,13 @@ claude mcp add --scope user --transport stdio planee -- \
   "$HOME/.local/bin/planee-agent" mcp --profile claude
 ```
 
+In PowerShell, keep the quotes around `"--"`:
+
+```powershell
+codex mcp add planee "--" "$HOME\.local\bin\planee-agent.exe" mcp --profile codex
+claude mcp add --scope user --transport stdio planee "--" "$HOME\.local\bin\planee-agent.exe" mcp --profile claude
+```
+
 Use `/mcp` in each client to check the connection. Ask the client to call Planee `whoami` and verify the agent name and workspace. After rotating a token, configure its profile again and restart that MCP session.
 
 ## Link a code repository
@@ -48,6 +89,10 @@ Run the following inside the repository you want to link, with the actual projec
 ```sh
 "$HOME/.local/bin/planee-agent" link --profile codex \
   https://planee.example.com/w/WORKSPACE_ID/projects/PROJECT_ID
+```
+
+```powershell
+& "$HOME\.local\bin\planee-agent.exe" link --profile codex https://planee.example.com/w/WORKSPACE_ID/projects/PROJECT_ID
 ```
 
 The adapter verifies access and remembers the link locally. Both profiles can use it when they target the same workspace and each has project access. Linked Git worktrees share the association. Separate clones require their own link. Running the command again changes the repository's link.

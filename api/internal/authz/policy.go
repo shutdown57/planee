@@ -52,6 +52,7 @@ func New() (*casbin.SyncedEnforcer, error) {
 		{"platform_admin", "workspace", "roles"},
 		{"platform_admin", "workspace", "transfer"},
 		{"platform_admin", "workspace", "audit"},
+		{"platform_admin", "platform", "users"},
 		{"contributor", "project", "read"},
 		{"contributor", "project", "work"},
 		{"contributor", "project", "chat"},

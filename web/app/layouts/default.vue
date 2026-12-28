@@ -29,7 +29,7 @@ const sidebarLinks = computed(() => {
 })
 const activeProject = computed(() => projects.value.find(item => item.id === route.params.project))
 const currentSection = computed(() => activeProject.value?.name || (route.path === '/inbox' ? t('ui.notifications')
-  : route.path === '/settings' ? t('account.settings')
+  : route.path === '/settings' ? t('account.settings') : route.path === '/users' ? t('users.title')
     : route.path.endsWith('/people') ? t('ui.workspaceSettings') : sidebarLinks.value.find(link => link.href === route.path)?.label || t('ui.projects')))
 
 watch([() => workspace.value?.id, () => user.value?.id, projectVersion], async ([wid, userId], [previousWid, previousUserId], onCleanup) => {

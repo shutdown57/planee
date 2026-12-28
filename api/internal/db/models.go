@@ -120,6 +120,7 @@ type PlatformAdminEvent struct {
 	UserID    string             `json:"user_id"`
 	Action    string             `json:"action"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ActorID   *string            `json:"actor_id"`
 }
 
 type Project struct {
@@ -189,12 +190,14 @@ type TaskStatusHistory struct {
 }
 
 type User struct {
-	ID           string `json:"id"`
-	Email        string `json:"email"`
-	Name         string `json:"name"`
-	PasswordHash string `json:"password_hash"`
-	EventCounter int64  `json:"event_counter"`
-	Kind         string `json:"kind"`
+	ID           string             `json:"id"`
+	Email        string             `json:"email"`
+	Name         string             `json:"name"`
+	PasswordHash string             `json:"password_hash"`
+	EventCounter int64              `json:"event_counter"`
+	Kind         string             `json:"kind"`
+	SuspendedAt  pgtype.Timestamptz `json:"suspended_at"`
+	LastSignInAt pgtype.Timestamptz `json:"last_sign_in_at"`
 }
 
 type Workspace struct {

@@ -19,7 +19,7 @@ async function signIn(page: Page) {
 }
 
 test('the web server answers every kind of address with the right status', async ({ request }) => {
-  for (const path of ['/', '/login', '/invite', '/reset', '/inbox', '/my-tasks', '/settings', '/w/a', '/w/a/people', '/w/a/messages', '/w/a/my-tasks', '/w/a/projects/b']) {
+  for (const path of ['/', '/login', '/invite', '/reset', '/inbox', '/my-tasks', '/settings', '/users', '/w/a', '/w/a/people', '/w/a/messages', '/w/a/my-tasks', '/w/a/projects/b']) {
     const response = await request.get(path)
     expect(response.status(), path).toBe(200)
     expect(response.headers()['cache-control'], path).toBe('no-cache')

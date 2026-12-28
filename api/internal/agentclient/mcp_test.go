@@ -74,7 +74,7 @@ func TestMCPToolsAndGitWorktreeBinding(t *testing.T) {
 	origin = server.URL
 
 	store := Store{Dir: t.TempDir()}
-	if err := store.Configure(t.Context(), "codex", origin, token); err != nil {
+	if err := store.Configure(t.Context(), "codex", origin, "\ufeff"+token+"\r\n"); err != nil {
 		t.Fatal(err)
 	}
 	profile, err := store.LoadProfile("codex")

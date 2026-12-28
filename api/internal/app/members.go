@@ -577,6 +577,9 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 			if signedIn.ID == "" && current.PasswordHash != existing.PasswordHash {
 				return problem(401, "retryInvitation", "Try accepting the invitation again")
 			}
+			if current.SuspendedAt.Valid {
+				return accountSuspended()
+			}
 			if signedIn.ID != "" {
 				if _, err := q.SessionUser(ctx, digest(c.Cookies(sessionCookie))); err != nil {
 					if errors.Is(err, pgx.ErrNoRows) {

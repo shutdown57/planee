@@ -159,7 +159,11 @@ export default {
       "password",
       "sign out",
       "theme",
-      "language"
+      "language",
+      "certificate",
+      "not secure",
+      "HTTPS warning",
+      "root CA"
     ],
     "sections": {
       "join": {
@@ -211,6 +215,65 @@ export default {
         "blocks": [
           {
             "text": "Choose English or فارسی in the language menu or open Settings from the account menu. In Settings, choose a theme and select Gregorian, Jalali, or Follow language for your calendar. These choices are saved in this browser. The calendar applies to dates across Planee, including Workspace activity on the Projects page. Persian uses right-to-left text and Persian numerals. Both languages read and edit the same records."
+          }
+        ]
+      },
+      "certificate": {
+        "title": "Trust the Planee certificate",
+        "blocks": [
+          {
+            "text": "Skip this section if your browser opens Planee without a certificate warning. A Planee server without a public certificate creates its own, and each computer needs to trust it once. If the download below is not found, your server does not need this step."
+          },
+          {
+            "asset": "certificate"
+          },
+          {
+            "text": "First check that the file is genuine, because a download made past a browser warning could have been changed on the way. Run the command for your system, on Linux or in Windows PowerShell. Ask the administrator of your Planee instance for the correct value, in person or by phone, and continue only if it matches. Capital and small letters count as the same."
+          },
+          {
+            "command": "certificateCheck"
+          },
+          {
+            "command": "windowsCertificateCheck"
+          },
+          {
+            "text": "On Windows, right-click Start, open Terminal (Admin) or PowerShell (Admin), and run this command. If you signed in to that window with a different account, replace `$HOME` with your own user folder."
+          },
+          {
+            "command": "windowsCertificate"
+          },
+          {
+            "text": "On Arch Linux or Manjaro:"
+          },
+          {
+            "command": "certificateArch"
+          },
+          {
+            "text": "On Ubuntu or Debian:"
+          },
+          {
+            "command": "certificateDebian"
+          },
+          {
+            "text": "On Fedora or Red Hat Enterprise Linux:"
+          },
+          {
+            "command": "certificateFedora"
+          },
+          {
+            "text": "Close every browser window and open Planee again. If the browser still shows a warning, import the file in the browser itself:"
+          },
+          {
+            "list": [
+              "Chrome or Chromium: open `chrome://certificate-manager`, choose Custom, then Installed by you, and import the file under Trusted Certificates.",
+              "Firefox: open Settings, search for certificates, and select View Certificates. In Authorities, import the file and allow it to identify websites."
+            ]
+          },
+          {
+            "text": "Administrators with SSH access can get the correct value and the file directly from the server. Replace `USER@SERVER` with your own sign-in. Share only this file. Never share a Planee backup, because it contains the private key."
+          },
+          {
+            "command": "certificateServer"
           }
         ]
       }
@@ -689,6 +752,8 @@ export default {
       "manager",
       "contributor",
       "platform admin",
+      "user management",
+      "suspend",
       "forbidden"
     ],
     "sections": {
@@ -724,7 +789,7 @@ export default {
                 ],
                 [
                   "Platform Admin",
-                  "See all workspaces and administer workspace settings, membership, ownership, and access history. Local memberships govern private projects and participant-only direct conversations."
+                  "Manage users, see all workspaces, and administer workspace settings, membership, ownership, and access history. Local memberships govern private projects and participant-only direct conversations."
                 ]
               ]
             }
@@ -745,6 +810,28 @@ export default {
           }
         ]
       },
+      "users": {
+        "title": "Manage users",
+        "blocks": [
+          {
+            "steps": [
+              "As a Platform Admin, open the account menu at the bottom of the sidebar and select User management.",
+              "Search by name or email, or choose which accounts to show. Each account lists its workspaces and last sign-in.",
+              "Open the actions menu next to an account and choose Reset password, Sign out everywhere, or Suspend. Check the name before you confirm."
+            ]
+          },
+          {
+            "list": [
+              "Reset password creates a link that works once, for 30 minutes. If your Planee server does not send email, Planee shows the link. Send it only to the account’s owner.",
+              "Sign out everywhere ends every session. The person can sign in again with their password.",
+              "Suspend signs the person out and blocks sign-in until you select Reactivate. Tasks, messages, and memberships are kept. If they own a workspace, you can transfer ownership in its Workspace settings. Agent accounts in their workspaces keep working."
+            ]
+          },
+          {
+            "text": "To add someone, select Invite people and choose a workspace. They create their account when they accept. Access history lists the latest 100 actions and who took them. Platform Admin accounts have no actions here. Manage them from the Planee host."
+          }
+        ]
+      },
       "missing": {
         "title": "Diagnose missing controls or access",
         "blocks": [
@@ -757,7 +844,7 @@ export default {
   },
   "agents": {
     "title": "Connect a coding agent",
-    "summary": "Provision an account and connect Codex or Claude Code from a local checkout.",
+    "summary": "Provision an account and connect Codex or Claude Code on Linux or Windows.",
     "aliases": [
       "MCP",
       "Codex",
@@ -786,19 +873,46 @@ export default {
         ]
       },
       "install": {
-        "title": "Build the adapter and install the skill",
+        "title": "Download the adapter and install the skill",
         "blocks": [
           {
-            "text": "Use Bash or Zsh, Git, an up-to-date Codex or Claude Code installation, and Go 1.27.5 or later. Open the Planee source checkout and build the local adapter. Copy the bundled skill into the appropriate client directory. Ask your instance operator for the matching source checkout if you do not have it."
+            "text": "You need Git and an up-to-date Codex or Claude Code installation. Download the adapter for your system and the Planee skill. The commands below expect both files in your Downloads folder."
           },
           {
-            "command": "build"
+            "asset": "linuxAmd64"
+          },
+          {
+            "asset": "linuxArm64"
+          },
+          {
+            "asset": "windowsAmd64"
+          },
+          {
+            "asset": "skill"
+          },
+          {
+            "text": "On Linux, `uname -m` shows which file you need: `x86_64` is amd64 and `aarch64` is arm64. For arm64, change the file name in the command."
+          },
+          {
+            "command": "install"
+          },
+          {
+            "text": "On Windows, run these commands in PowerShell. The file is not signed, so Windows or your browser may show a warning. Continue only if you downloaded it from your own Planee server."
+          },
+          {
+            "command": "windowsInstall"
+          },
+          {
+            "text": "Then install the skill for Codex and Claude Code."
           },
           {
             "command": "skill"
           },
           {
-            "asset": "skill"
+            "command": "windowsSkill"
+          },
+          {
+            "text": "After a Planee update, download the adapter and the skill again and repeat these commands. On Windows, close Codex and Claude Code first, because Windows cannot replace a running program. Then start a new session."
           }
         ]
       },
@@ -810,6 +924,9 @@ export default {
           },
           {
             "command": "configure"
+          },
+          {
+            "command": "windowsConfigure"
           },
           {
             "text": "Profiles are kept in private OS user configuration files. Processes running as that OS user may be able to read them. For a dedicated automation directory, set `PLANEE_AGENT_CONFIG_DIR` to the same absolute path for configuration, linking, and the MCP process. Keep tokens out of prompts, files tracked by Git, and logs."
@@ -827,6 +944,12 @@ export default {
           },
           {
             "command": "claude"
+          },
+          {
+            "command": "windowsCodex"
+          },
+          {
+            "command": "windowsClaude"
           }
         ]
       },
@@ -838,6 +961,9 @@ export default {
           },
           {
             "command": "link"
+          },
+          {
+            "command": "windowsLink"
           }
         ]
       },
@@ -889,7 +1015,7 @@ export default {
             "list": [
               "Adapter missing: verify the binary path, client registration, and profile name, then restart the session.",
               "Authentication fails: verify the origin and profile, and ask the workspace Owner to check token expiry or revocation. Use whoami after replacing a token.",
-              "Missing task-edit tool. If `update_task` is absent from `/mcp`, check with the instance operator that the updated API is deployed. Rebuild or replace the adapter from the matching source, check the binary registered in the client, and restart the session. A managed connector needs its tool list refreshed by its operator.",
+              "Missing task-edit tool. If `update_task` is absent from `/mcp`, check with the instance operator that the updated API is deployed. Download and install the adapter again, check the binary registered in the client, and restart the session. A managed connector needs its tool list refreshed by its operator.",
               "Missing project grant. If the tool returns `agentProjectGrantRequired`, ask a human Project Manager to enable Tasks, Kanban, and schedule under People → Project grants for the agent you verified with `whoami`.",
               "Interactive approval is unavailable in `codex exec`. Open an interactive Codex session and approve the requested edit there.",
               "Project unavailable: verify the Git link, workspace, project membership, and whether the project is archived. If the link is missing, ask which accessible project to use.",
@@ -915,13 +1041,16 @@ export default {
         "title": "Install or update the skill",
         "blocks": [
           {
-            "text": "The Planee skill is a set of workflow instructions for the coding client. The local MCP adapter connects the client to live projects and applies the agent account’s permissions. Copy the skill from the source checkout or place the downloaded `SKILL.md` in the `planee` subfolder of the client’s skills directory. Start a new session to use it."
+            "text": "The Planee skill is a set of workflow instructions for the coding client. The local MCP adapter connects the client to live projects and applies the agent account’s permissions. Download `SKILL.md` to your Downloads folder, then run the command for your system. Start a new session to use it."
+          },
+          {
+            "asset": "skill"
           },
           {
             "command": "skill"
           },
           {
-            "asset": "skill"
+            "command": "windowsSkill"
           }
         ]
       },

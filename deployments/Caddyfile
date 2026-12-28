@@ -77,6 +77,18 @@
 		file_server
 	}
 
+	# Only the certificate itself: the authority's private key is in the same folder.
+	# Servers with a public certificate have no such file and answer 404.
+	handle /_planee/help/planee-root-ca.crt {
+		import signed_in
+		forward_auth api:8080 {
+			uri /api/v1/auth/me
+		}
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		file_server
+	}
+
 	handle /_planee/help/* {
 		import signed_in
 		encode zstd gzip
@@ -100,7 +112,7 @@
 	}
 
 	# Keep in step with web/app/pages. Other addresses get the app's error page with status 404.
-	@pages path_regexp (?i)^/(((inbox|invite|login|my-tasks|reset|settings)|w/[^/]+(/(messages|my-tasks|people|projects/[^/]+))?)/?)?$
+	@pages path_regexp (?i)^/(((inbox|invite|login|my-tasks|reset|settings|users)|w/[^/]+(/(messages|my-tasks|people|projects/[^/]+))?)/?)?$
 	handle @pages {
 		header Cache-Control "no-cache"
 		encode zstd gzip

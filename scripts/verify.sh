@@ -113,6 +113,8 @@ invite PLANEE_TEST_TASKS_HALLMARK_LINK 'Hallmark visual baseline' assignments@ex
 invite PLANEE_TEST_TASKS_WORKSPACE_LINK 'My workspace' assignments@example.test
 invite PLANEE_TEST_ADMIN_OWNER_LINK 'Admin browser test' admin-owner@example.test
 invite PLANEE_TEST_PLATFORM_ADMIN_LINK 'Platform admin browser test' platform-admin@example.test
+invite PLANEE_TEST_USERS_ADMIN_LINK 'User management test' users-admin@example.test
+export PLANEE_TEST_USERS_ADMIN_EMAIL=users-admin@example.test
 export PLANEE_TEST_PLATFORM_ADMIN_EMAIL=platform-admin@example.test
 export PLANEE_TEST_PLATFORM_ADMIN_COMMAND="${compose[*]} exec -T api planee platform-admin"
 

@@ -32,9 +32,17 @@ Open the printed link to create the first account. Allow TCP port 443 and TCP po
 
 Planee creates its own certificate authority, because public ones do not serve offline servers. Copy `/opt/planee/planee-root-ca.crt` to each device over a channel you trust, and install it once. It is valid for about ten years. Until then, browsers show a warning.
 
-- **Windows:** open the file and install it for the local machine in **Trusted Root Certification Authorities**.
+Signed-in people can also download it in **Help → Invitations, account, and settings → Trust the Planee certificate**, which has these commands for Windows and Linux. Tell them the correct SHA-256 value in person or by phone, so they can check the download:
+
+```sh
+sha256sum /opt/planee/planee-root-ca.crt
+```
+
+- **Windows:** open the file and install it for the local machine in **Trusted Root Certification Authorities**. Or, in PowerShell as administrator, run `Import-Certificate -FilePath planee-root-ca.crt -CertStoreLocation Cert:\LocalMachine\Root`. The Planee agent adapter uses this store.
 - **macOS:** add it to the System keychain and set it to **Always Trust**.
 - **Ubuntu or Debian:** copy it to `/usr/local/share/ca-certificates/` and run `sudo update-ca-certificates`. The Planee agent adapter uses this store.
+- **Arch or Manjaro:** copy it to `/etc/ca-certificates/trust-source/anchors/` and run `sudo update-ca-trust`.
+- **Fedora or RHEL:** copy it to `/etc/pki/ca-trust/source/anchors/` and run `sudo update-ca-trust`.
 - **Android:** in Settings, search for **CA certificate** and install it.
 - **iPhone or iPad:** install the profile, then enable it in **Settings → General → About → Certificate Trust Settings**.
 - **Firefox:** if it still warns, import the file in **Settings → Certificates → Authorities**.
@@ -64,7 +72,8 @@ sudo planee admin platform-admin grant --email me@example.com
 
 - **Backups** are in `/opt/planee/backups`. The five newest are kept. Copy them to another machine: they are on the same disk as the data, and they contain passwords and the certificate authority's private key.
 - **Rollback** returns to the version and data from before the last update. It saves the current data first.
-- **Password resets:** without a mail server, send the printed link to the account's owner. It works once, for 30 minutes.
+- **Users:** Platform Admins can invite, suspend and sign out people, and reset passwords, in **User management** in the account menu.
+- **Password resets:** Platform Admin accounts need the command above. Without a mail server, send the printed link to the account's owner. It works once, for 30 minutes.
 - **Email:** to use a mail server later, set the SMTP values in `/opt/planee/.env` and run `sudo planee deploy`.
 - **New address:** run `sudo planee deploy NEW_ADDRESS`. Devices keep trusting the server, but links that were already sent stop working.
 

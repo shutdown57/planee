@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { helpResourcePath, helpTopics } from '../app/help/catalog'
+import { helpAssets, helpResourcePath, helpTopics } from '../app/help/catalog'
 
 test('signed-out users cannot access Help or its private files', async ({ page, request }) => {
   for (const path of ['/help', '/help/agents', '/help/unknown-article', '/HELP/agents']) {
@@ -11,7 +11,7 @@ test('signed-out users cannot access Help or its private files', async ({ page, 
     expect(response.headers()['cache-control']).toContain('no-store')
   }
   for (const method of ['GET', 'HEAD']) {
-    for (const file of ['en.json', 'fa.json', 'SKILL.md', 'openapi.json']) {
+    for (const file of ['en.json', 'fa.json', ...Object.values(helpAssets)]) {
       const response = await request.fetch(helpResourcePath + file, { method })
       expect(response.status(), method + ' ' + file).toBe(401)
       expect(response.headers()['cache-control']).toContain('no-store')
@@ -89,6 +89,40 @@ test.describe('authenticated Help Center', () => {
       expect(response.headers()['cache-control']).toContain('no-store')
       expect(await response.body()).toEqual(readFileSync(new URL('../../' + source, import.meta.url)))
     }
+    await page.goto('/help/agents#install')
+    for (const [file, magic] of [
+      ['planee-agent-linux-amd64', '\x7fELF'],
+      ['planee-agent-linux-arm64', '\x7fELF'],
+      ['planee-agent-windows-amd64.exe', 'MZ'],
+    ] as const) {
+      const link = page.getByRole('link', { name: 'Download ' + file })
+      await expect(link).toHaveAttribute('download', file)
+      const response = await page.context().request.get((await link.getAttribute('href'))!)
+      expect(response.ok()).toBe(true)
+      expect(response.headers()['cache-control']).toContain('no-store')
+      const body = await response.body()
+      expect(body.subarray(0, magic.length).toString('latin1')).toBe(magic)
+      expect(body.length).toBeGreaterThan(1_000_000)
+    }
+    await expect(page.locator('section:has(> h2#install)').getByText('PowerShell', { exact: true })).toHaveCount(2)
+
+    await page.goto('/help/account#certificate')
+    const certificate = page.locator('section:has(> h2#certificate)')
+    const download = certificate.getByRole('link', { name: 'Download planee-root-ca.crt' })
+    await expect(download).toHaveAttribute('download', 'planee-root-ca.crt')
+    // The test server uses plain HTTP, so it has no certificate authority.
+    expect((await page.context().request.get((await download.getAttribute('href'))!)).status()).toBe(404)
+    await expect(certificate.getByText('PowerShell', { exact: true })).toHaveCount(2)
+    for (const command of ['Import-Certificate', 'trust-source/anchors/', 'update-ca-certificates', '/etc/pki/ca-trust/source/anchors/']) {
+      await expect(certificate.locator('code').filter({ hasText: command })).toBeVisible()
+    }
+    await page.getByRole('button', { name: 'Language', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'فارسی' }).click()
+    await expect(page.getByRole('heading', { name: 'اعتماد به گواهی Planee' })).toBeVisible()
+    await expect(certificate.locator('code').filter({ hasText: 'Import-Certificate' })).toBeVisible()
+    await page.getByRole('button', { name: 'زبان', exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'English' }).click()
+
     await page.goto('/help/unknown-article')
     await expect(page.getByRole('heading', { name: 'Help article not found' })).toBeVisible()
     await page.getByRole('link', { name: 'All help topics' }).click()
@@ -305,7 +339,7 @@ test.describe('authenticated Help Center', () => {
       expect(logout.status()).toBe(204)
       // Replay the original cookie to verify server-side revocation independently of cookie clearing.
       await context.addCookies(session)
-      for (const file of ['en.json', 'fa.json', 'SKILL.md', 'openapi.json']) {
+      for (const file of ['en.json', 'fa.json', ...Object.values(helpAssets)]) {
         expect((await context.request.get(helpResourcePath + file)).status()).toBe(401)
       }
       await separate.goBack()

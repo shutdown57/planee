@@ -481,7 +481,10 @@
     "projectConflict": "The project changed. Reload the saved values and try again.",
     "projectChangedRetry": "The project changed. Review your settings and try saving again.",
     "projectRevisionRequired": "The project revision could not be verified. Refresh the page and try again.",
-    "agentGrants": "Choose grants that are available to the agent’s project role."
+    "agentGrants": "Choose grants that are available to the agent’s project role.",
+    "accountSuspended": "This account is suspended. Contact your Planee administrator.",
+    "reactivateFirst": "Reactivate this account first.",
+    "platformAdminManaged": "Manage Platform Admin accounts from the Planee server."
   },
   "validation": {
     "required": "Fill out this field.",
@@ -583,6 +586,64 @@
       "guide": "Guide",
       "reference": "Reference",
       "concept": "How it works"
+    }
+  },
+  "users": {
+    "title": "User management",
+    "subtitle": "All accounts on this Planee server.",
+    "adminsOnly": "Only Platform Admins can manage users.",
+    "search": "Search by name or email",
+    "filter": "Show accounts",
+    "filters": {
+      "all": "All accounts",
+      "active": "Active",
+      "suspended": "Suspended",
+      "admin": "Platform Admins"
+    },
+    "loading": "Loading accounts…",
+    "empty": "No matching accounts",
+    "more": "Load more accounts",
+    "suspended": "Suspended",
+    "noWorkspaces": "Not in any workspace",
+    "lastSignIn": "Last sign-in: {date}",
+    "noSignIn": "No sign-in recorded",
+    "actionsFor": "Actions for {name}",
+    "actions": {
+      "reset": "Reset password",
+      "signOut": "Sign out everywhere",
+      "suspend": "Suspend",
+      "reactivate": "Reactivate"
+    },
+    "confirm": {
+      "reset": "Reset the password for {name}?",
+      "signOut": "Sign out {name} everywhere?",
+      "suspend": "Suspend {name}?",
+      "reactivate": "Reactivate {name}?"
+    },
+    "explain": {
+      "reset": "Planee creates a reset link that works once, for 30 minutes. The current password works until the link is used.",
+      "signOut": "This ends every session on all devices. They can sign in again with their password.",
+      "suspend": "They are signed out now and cannot sign in until you reactivate the account. Their tasks, messages, and memberships are kept.",
+      "reactivate": "They can sign in again with their password and get back their earlier access."
+    },
+    "resetLink": "Password reset link",
+    "resetLinkDescription": "Send this link only to the account’s owner. It works once, for 30 minutes.",
+    "resetSent": "Reset email sent.",
+    "resetFailed": "The reset email could not be sent. Check the mail server and try again.",
+    "signedOut": "Signed out on all devices.",
+    "suspendedNotice": "Account suspended.",
+    "reactivatedNotice": "Account reactivated.",
+    "workspace": "Workspace",
+    "inviteDescription": "A new person creates their account when they accept the invitation.",
+    "inviteLinkDescription": "Send this link only to the person you invited. It works once, for 7 days.",
+    "serverCommand": "Server command",
+    "history": {
+      "grant": "Platform Admin granted",
+      "revoke": "Platform Admin revoked",
+      "suspend": "Account suspended",
+      "reactivate": "Account reactivated",
+      "sign_out": "Signed out everywhere",
+      "password_reset": "Password reset link created"
     }
   }
 }

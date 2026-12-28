@@ -1,5 +1,8 @@
 export interface User { id: string; email: string; name: string }
 export interface SessionUser extends User { platform_admin: boolean }
+export interface Account extends SessionUser { suspended_at: string | null; last_sign_in_at: string | null; workspaces: string[] }
+export interface AccountPage { items: Account[]; next_after: string }
+export interface PlatformEvent { id: number; actor_name: string | null; action: string; subject: string; created_at: string }
 export const projectAgentGrants = ['tasks', 'settings', 'chat', 'invitations', 'membership', 'audit'] as const
 export type ProjectAgentGrant = typeof projectAgentGrants[number]
 export interface Person extends User { role: string; kind?: 'human' | 'agent'; agent_grants?: ProjectAgentGrant[] | null }

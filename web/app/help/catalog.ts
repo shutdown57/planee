@@ -5,7 +5,7 @@ export const helpGroups = ['start', 'work', 'collaborate', 'access', 'automation
 export const helpTopics = {
   'first-project': { group: 'start', kind: 'tutorial', sections: ['prepare', 'create', 'assign', 'verify'], related: ['first-task', 'people', 'tasks'], destination: 'workspace' },
   'first-task': { group: 'start', kind: 'tutorial', sections: ['prepare', 'find', 'update', 'verify'], related: ['find-work', 'tasks', 'permissions'], destination: 'my-tasks' },
-  account: { group: 'start', kind: 'guide', sections: ['join', 'sign-in', 'reset', 'settings'], related: ['people', 'find-work'], destination: 'settings' },
+  account: { group: 'start', kind: 'guide', sections: ['join', 'sign-in', 'reset', 'settings', 'certificate'], related: ['people', 'find-work'], destination: 'settings' },
   projects: { group: 'work', kind: 'guide', sections: ['workspace', 'views', 'aging', 'archive'], related: ['tasks', 'schedule'], destination: 'workspace' },
   tasks: { group: 'work', kind: 'guide', sections: ['details', 'board', 'discussion', 'restore', 'conflicts'], related: ['find-work', 'schedule'], destination: 'project' },
   'find-work': { group: 'work', kind: 'guide', sections: ['my-tasks', 'search', 'links'], related: ['tasks', 'inbox'], destination: 'my-tasks' },
@@ -13,7 +13,7 @@ export const helpTopics = {
   messages: { group: 'collaborate', kind: 'guide', sections: ['project-chat', 'direct', 'delivery'], related: ['inbox', 'people'], destination: 'messages' },
   inbox: { group: 'collaborate', kind: 'guide', sections: ['read', 'reconnect'], related: ['messages', 'find-work'], destination: 'inbox' },
   people: { group: 'access', kind: 'guide', sections: ['invite', 'manage', 'workspace-settings', 'recovery', 'lead'], related: ['permissions', 'first-project'], destination: 'people' },
-  permissions: { group: 'access', kind: 'reference', sections: ['roles', 'platform', 'missing'], related: ['people', 'agents'], destination: 'people' },
+  permissions: { group: 'access', kind: 'reference', sections: ['roles', 'platform', 'users', 'missing'], related: ['people', 'agents'], destination: 'people' },
   agents: { group: 'automation', kind: 'tutorial', sections: ['provision', 'install', 'configure', 'connect', 'link', 'try', 'credentials', 'troubleshoot'], related: ['skill', 'agent-reference'], destination: 'agents' },
   skill: { group: 'automation', kind: 'concept', sections: ['install', 'workflow', 'backlog', 'examples'], related: ['agents', 'agent-reference'] },
   'agent-reference': { group: 'automation', kind: 'reference', sections: ['tools', 'http', 'limits', 'retries'], related: ['agents', 'skill'] },
@@ -42,7 +42,16 @@ export type HelpContent = {
   }
 }
 
-export const helpAssets = { skill: 'SKILL.md', openapi: 'openapi.json' } as const
+export const helpAssets = {
+  skill: 'SKILL.md',
+  openapi: 'openapi.json',
+  // deployments/web.Dockerfile builds these.
+  linuxAmd64: 'planee-agent-linux-amd64',
+  linuxArm64: 'planee-agent-linux-arm64',
+  windowsAmd64: 'planee-agent-windows-amd64.exe',
+  // Caddy serves this from its own certificate authority, when it has one.
+  certificate: 'planee-root-ca.crt',
+} as const
 
 export type HelpDocument = {
   articles: HelpContent
