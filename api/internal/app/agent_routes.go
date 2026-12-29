@@ -56,11 +56,11 @@ func (a *App) agentRoutes(server *fiber.App) {
 
 func (a *App) agentAuthenticate(c fiber.Ctx) error {
 	privateResponse(c)
-	if origin := c.Get("Origin"); origin != "" && origin != a.config.Origin {
+	if origin := c.Get("Origin"); origin != "" && !a.ownOrigin(c.Context(), origin) {
 		return problem(403, "invalidOrigin", "Request origin does not match Planee")
 	}
 	scheme, raw, _ := strings.Cut(c.Get("Authorization"), " ")
-	if !strings.EqualFold(scheme, "Bearer") || !agentTokenPattern.MatchString(raw) || c.Cookies(sessionCookie) != "" {
+	if !strings.EqualFold(scheme, "Bearer") || !agentTokenPattern.MatchString(raw) || c.Cookies(a.cookieName(sessionCookie)) != "" {
 		return invalidAgentToken(c)
 	}
 	c.Locals(agentDigest, digest(raw))
@@ -146,9 +146,10 @@ func (a *App) agentProjects(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	origin := a.origin(c.Context())
 	projects := make([]agentProjectItem, 0, len(items))
 	for _, item := range items {
-		projects = append(projects, agentProjectItem{item, a.config.Origin + projectURL(item.WorkspaceID, item.ID)})
+		projects = append(projects, agentProjectItem{item, origin + projectURL(item.WorkspaceID, item.ID)})
 	}
 	return agentPage(c, projects, limit, func(item agentProjectItem) string { return item.ID })
 }
@@ -241,7 +242,7 @@ func (a *App) agentCreateProject(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	wid, uid := workspace(c), actor(c).ID
+	wid, uid, origin := workspace(c), actor(c).ID, a.origin(c.Context())
 	var payload json.RawMessage
 	err = a.tx(c.Context(), func(q *db.Queries) error {
 		ctx := c.Context()
@@ -267,7 +268,7 @@ func (a *App) agentCreateProject(c fiber.Ctx) error {
 			if err := q.Audit(ctx, db.AuditParams{WorkspaceID: wid, ProjectID: &project.ID, ActorID: &uid, Action: "agent.project.created", Subject: project.ID}); err != nil {
 				return nil, err
 			}
-			return projectReceipt{ID: project.ID, WorkspaceID: wid, URL: a.config.Origin + projectURL(wid, project.ID)}, nil
+			return projectReceipt{ID: project.ID, WorkspaceID: wid, URL: origin + projectURL(wid, project.ID)}, nil
 		})
 		if err != nil {
 			return err

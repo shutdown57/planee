@@ -112,11 +112,11 @@ test('mobile account menu opens Persian settings and handles logout retries', as
   accountApi.allowLogout()
   await account.click()
   await page.getByRole('menuitem', { name: 'خروج از حساب' }).click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/login')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
   await expect(page.locator('html')).toHaveAttribute('lang', 'fa-IR')
   await page.goto('/settings')
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(url => url.pathname === '/login')
   await expect(page.getByRole('radio')).toHaveCount(0)
 })
 

@@ -38,7 +38,7 @@ cp docs/offline.md "$bundle/README.md"
 printf '%s\n' "$version" > "$bundle/VERSION"
 chmod 755 "$bundle/planee.sh"
 
-mapfile -t images < <(PLANEE_VERSION=$version PLANEE_IP=192.0.2.1 POSTGRES_PASSWORD=unused \
+mapfile -t images < <(PLANEE_VERSION=$version PLANEE_IP=192.0.2.1 POSTGRES_PASSWORD=unused SETTINGS_KEY=unused \
     docker compose --env-file /dev/null -f compose.yaml -f deployments/compose.offline.yaml config --images | sort -u)
 for image in "${images[@]}"; do
     case $image in

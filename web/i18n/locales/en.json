@@ -318,7 +318,10 @@
     "chatPendingLimit": "Wait for pending messages before sending more.",
     "persianDateHelp": "Solar Hijri date (year/month/day)",
     "task": "Task",
-    "loadSavedProject": "Load saved project settings"
+    "loadSavedProject": "Load saved project settings",
+    "deleteTask": "Delete task",
+    "deleteTaskTitle": "Delete this task permanently?",
+    "deleteTaskWarning": "The task, its comments, activity, and dependencies are deleted for everyone. Only a database backup can bring them back. To keep the history, archive the task instead."
   },
   "status": {
     "todo": "To do",
@@ -407,7 +410,8 @@
     "agent_invitation_create": "Created a Contributor invitation",
     "agent_invitation_resend": "Resent a Contributor invitation",
     "agent_invitation_revoke": "Revoked a Contributor invitation",
-    "agent_member_remove": "Removed a human Contributor"
+    "agent_member_remove": "Removed a human Contributor",
+    "task_deleted": "Task deleted"
   },
   "errors": {
     "activityDateRange": "Choose a date range of 1 to 366 days.",
@@ -494,7 +498,23 @@
     "agentGrants": "Choose grants that are available to the agent’s project role.",
     "accountSuspended": "This account is suspended. Contact your Planee administrator.",
     "reactivateFirst": "Reactivate this account first.",
-    "platformAdminManaged": "Manage Platform Admin accounts from the Planee server."
+    "platformAdminManaged": "Manage Platform Admin accounts from the Planee server.",
+    "ssoFailed": "Company sign-in did not complete. Try again.",
+    "ssoExpired": "This sign-in expired or was started in another browser. Try again.",
+    "ssoDenied": "Your company account does not have access to Planee. Ask your company account administrator for access.",
+    "ssoNoEmail": "Your company account has no valid email address, which Planee needs. Ask your company account administrator to add one.",
+    "ssoUnavailable": "The company sign-in service is unavailable. Try again shortly, or use your password.",
+    "invalidAddress": "Enter an https address with a domain name and nothing after it, such as https://planee.example.com.",
+    "invalidProxies": "Enter up to 20 IP addresses or ranges of your own proxies, such as 192.0.2.43 or 192.0.2.0/24. Very large ranges are not accepted.",
+    "invalidIssuer": "Enter the https address of the company sign-in service.",
+    "invalidClientID": "Enter the client ID, up to 200 characters.",
+    "secretRequired": "Enter the client secret. It is needed again when the address or client ID changes.",
+    "ssoCheckFailed": "Planee found no working company sign-in service at this address. Check the address, its certificate, and the connection from the Planee server. Nothing was saved.",
+    "ssoClientRefused": "The company sign-in service refused this client ID or secret. Nothing was saved.",
+    "settingsKeyMissing": "The Planee server has no encryption key. Update Planee on the server first.",
+    "settingsChanged": "Someone else changed these settings. Reload to see the current values.",
+    "signInAgain": "Your sign-in is more than 15 minutes old. Sign in again to save. Nothing was saved.",
+    "adminNeedsPassword": "Your account has no password, so you could not sign in again. Create a reset link on the server first."
   },
   "validation": {
     "required": "Fill out this field.",
@@ -656,7 +676,79 @@
       "reactivate": "Account reactivated",
       "sign_out": "Signed out everywhere",
       "password_reset": "Password reset link created",
-      "delete_workspace": "Workspace deleted"
+      "delete_workspace": "Workspace deleted",
+      "public_address": "Public address changed",
+      "sso_on": "Company sign-in saved",
+      "sso_off": "Company sign-in turned off",
+      "trusted_proxies": "Trusted proxies changed",
+      "settings_reset": "System settings reset"
+    }
+  },
+  "company": {
+    "title": "Company account",
+    "signIn": "Continue with company account",
+    "orPassword": "or use a password",
+    "connectOnce": "A Planee account already uses your email address. Sign in with its password once to connect your company account.",
+    "invitation": "Use this if the email address of your company account is the one above.",
+    "description": "Sign in to Planee with the account you use for other company services.",
+    "connected": "Your company account is connected.",
+    "connect": "Connect company account",
+    "backToInvitation": "Return to the invitation"
+  },
+  "system": {
+    "title": "System settings",
+    "subtitle": "These settings apply to everyone on this Planee server.",
+    "adminsOnly": "Only Platform Admins can change system settings.",
+    "loading": "Loading system settings…",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "reload": "Reload settings",
+    "signInAgain": "Sign in again",
+    "signInAgainFirst": "To change these settings, sign in again. Planee asks for this when your last sign-in was more than 15 minutes ago.",
+    "history": "Every change is recorded under Access history in",
+    "address": {
+      "title": "Public address",
+      "description": "Planee uses this address in invitations, emails, and company sign-in.",
+      "label": "Public address",
+      "hint": "Leave empty to use {address}, which always keeps working.",
+      "check": "Open Planee at this address to check it",
+      "save": "Save address"
+    },
+    "sso": {
+      "title": "Company sign-in",
+      "description": "People can sign in with the account they use for other company services. Passwords keep working.",
+      "enable": "Allow sign-in with a company account",
+      "register": "Register these addresses at the company sign-in service. They follow the public address above.",
+      "redirect": "Redirect address",
+      "logout": "Back-channel logout address",
+      "copy": "Copy",
+      "copyNamed": "Copy: {name}",
+      "issuer": "Address of the sign-in service",
+      "clientId": "Client ID",
+      "secret": "Client secret",
+      "secretSaved": "Saved. Leave empty to keep it.",
+      "secretHint": "The sign-in service shows this once. Planee stores it encrypted and never shows it again.",
+      "save": "Check and save",
+      "savedOn": "The sign-in service accepted these details. Company sign-in is on.",
+      "savedOff": "Company sign-in is off.",
+      "noKey": "The Planee server has no encryption key, so company sign-in is off. Update Planee on the server to create one.",
+      "unreadable": "Company sign-in is off because the saved secret cannot be read. Enter the client secret again.",
+      "confirmOff": "Turn off company sign-in?",
+      "explainOff": "Everyone who signed in with a company account is signed out. Their accounts and work are kept.",
+      "turnOff": "Turn off",
+      "confirmChange": "Change the sign-in service?",
+      "explainChange": "All company accounts are disconnected and signed out, because another service can give the same ID to a different person. People sign in with their password once to connect again.",
+      "change": "Change service",
+      "connected": "Connected accounts: {count}",
+      "withoutPassword": "Of these, without a password: {count}",
+      "resetAdvice": "People without a password cannot sign in until you create a reset link for them in User management."
+    },
+    "proxies": {
+      "title": "Proxy in front of Planee",
+      "description": "If people reach Planee through a proxy such as nginx, enter its address. Sign-in limits then count each visitor and not the proxy.",
+      "label": "Proxy addresses",
+      "hint": "One IP address or range per line. Leave empty when there is no proxy.",
+      "save": "Save proxies"
     }
   }
 }

@@ -13,7 +13,7 @@ export const helpTopics = {
   messages: { group: 'collaborate', kind: 'guide', sections: ['project-chat', 'direct', 'delivery'], related: ['inbox', 'people'], destination: 'messages' },
   inbox: { group: 'collaborate', kind: 'guide', sections: ['read', 'reconnect'], related: ['messages', 'find-work'], destination: 'inbox' },
   people: { group: 'access', kind: 'guide', sections: ['invite', 'manage', 'workspace-settings', 'recovery', 'lead'], related: ['permissions', 'first-project'], destination: 'people' },
-  permissions: { group: 'access', kind: 'reference', sections: ['roles', 'platform', 'users', 'missing'], related: ['people', 'agents'], destination: 'people' },
+  permissions: { group: 'access', kind: 'reference', sections: ['roles', 'platform', 'users', 'system', 'missing'], related: ['people', 'agents'], destination: 'people' },
   agents: { group: 'automation', kind: 'tutorial', sections: ['provision', 'install', 'configure', 'connect', 'link', 'try', 'credentials', 'troubleshoot'], related: ['skill', 'agent-reference'], destination: 'agents' },
   skill: { group: 'automation', kind: 'concept', sections: ['install', 'workflow', 'backlog', 'examples'], related: ['agents', 'agent-reference'] },
   'agent-reference': { group: 'automation', kind: 'reference', sections: ['tools', 'http', 'limits', 'retries'], related: ['agents', 'skill'] },

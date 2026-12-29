@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Alert, AlertDescription } from '~/components/ui/alert'
+import { Button } from '~/components/ui/button'
 import { Card, CardContent, CardHeader } from '~/components/ui/card'
-import { CalendarDays, Languages, Monitor } from '@lucide/vue'
+import { Building2, CalendarDays, Languages, Monitor } from '@lucide/vue'
 import { Label } from '~/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group'
 
@@ -13,6 +14,20 @@ const calendars = [
   { value: 'gregory', label: 'account.calendarGregorian' },
   { value: 'persian', label: 'account.calendarJalali' },
 ] as const
+const route = useRoute()
+const { user } = usePlanee()
+const { enabled: companyEnabled, load, open } = useCompanyAccount()
+const connecting = ref(false)
+const companyError = ref(route.query.sso && route.query.sso !== 'connected' ? problemKey(route.query.sso) : '')
+
+async function connect() {
+  connecting.value = true
+  companyError.value = ''
+  try { await open('connect', '/settings?sso=connected') }
+  catch (cause) { companyError.value = errorKey(cause) }
+  finally { connecting.value = false }
+}
+
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
 const themes = [
   { value: 'light', label: 'account.themeLight' },
@@ -25,7 +40,10 @@ function setTheme(value: unknown) {
   if (theme) colorMode.preference = theme.value
 }
 
-onMounted(() => heading.value?.focus({ preventScroll: true }))
+onMounted(() => {
+  heading.value?.focus({ preventScroll: true })
+  void load()
+})
 </script>
 
 <template>
@@ -92,6 +110,17 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
               <Label :id="`calendar-${item.value}-label`" :for="`calendar-${item.value}`" class="preference-label">{{ $t(item.label) }}</Label>
             </div>
           </RadioGroup>
+        </CardContent>
+      </Card>
+      <Card v-if="companyEnabled" as="section" class="preference-section" aria-labelledby="company-label">
+        <CardHeader class="gap-2 px-0">
+          <h2 id="company-label" class="preference-heading"><Building2 :size="18" aria-hidden="true" /> {{ $t('company.title') }}</h2>
+          <p class="max-w-prose text-sm text-muted-foreground">{{ $t('company.description') }}</p>
+        </CardHeader>
+        <CardContent class="space-y-3 px-0">
+          <p v-if="user?.sso_connected" class="text-sm" role="status">{{ $t('company.connected') }}</p>
+          <Button v-else type="button" variant="outline" :disabled="connecting" @click="connect">{{ $t('company.connect') }}</Button>
+          <FeedbackAlert v-if="companyError">{{ $t(companyError, $t('errors.generic')) }}</FeedbackAlert>
         </CardContent>
       </Card>
     </div>

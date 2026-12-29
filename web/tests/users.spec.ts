@@ -23,6 +23,8 @@ async function signIn(page: Page, email: string, secret: string) {
 }
 
 async function audit(page: Page) {
+  // Colors are only final once a dialog has faded in.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(item => item.effect?.getTiming().iterations !== Infinity).map(item => item.finished)))
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(result.violations).toEqual([])
 }
@@ -164,7 +166,7 @@ test('a platform admin manages accounts from the account menu', async ({ page: a
   await test.step('sign out ends the open session', async () => {
     await act('Sign out everywhere')
     await expect(row.getByText('Signed out on all devices.')).toBeVisible()
-    await expect(person).toHaveURL(/\/login$/)
+    await expect(person).toHaveURL(url => url.pathname === '/login')
     await signIn(person, email, password)
     await expect(person.getByRole('button', { name: 'Manny Managed' })).toBeVisible()
   })
@@ -185,7 +187,7 @@ test('a platform admin manages accounts from the account menu', async ({ page: a
   await test.step('suspension blocks sign-in until the account is reactivated', async () => {
     await act('Suspend')
     await expect(row.getByText('Suspended', { exact: true })).toBeVisible()
-    await expect(person).toHaveURL(/\/login$/)
+    await expect(person).toHaveURL(url => url.pathname === '/login')
     await signIn(person, email, password + ' new')
     await expect(person.getByRole('alert')).toHaveText('This account is suspended. Contact your Planee administrator.')
     await admin.getByRole('combobox', { name: 'Show accounts' }).click()
@@ -197,6 +199,31 @@ test('a platform admin manages accounts from the account menu', async ({ page: a
     await expect(row.getByText('Account reactivated.')).toBeVisible()
     await signIn(person, email, password + ' new')
     await expect(person.getByRole('button', { name: 'Manny Managed' })).toBeVisible()
+  })
+
+  await test.step('system settings are saved and appear in the history', async () => {
+    const saveProxies = async (value: string) => {
+      await admin.getByLabel('Proxy addresses').fill(value)
+      await admin.getByRole('button', { name: 'Save proxies' }).click()
+      await expect(admin.getByText('Saved.', { exact: true })).toBeVisible()
+      await admin.reload()
+      await expect(admin.getByLabel('Proxy addresses')).toHaveValue(value)
+    }
+    await admin.getByRole('button', { name: 'Uma Admin' }).click()
+    await admin.getByRole('menuitem', { name: 'System settings' }).click()
+    await saveProxies('192.0.2.250')
+    await saveProxies('')
+    await admin.getByRole('checkbox', { name: 'Allow sign-in with a company account' }).click()
+    await admin.getByLabel('Address of the sign-in service').fill('http://127.0.0.1:1')
+    await admin.getByLabel('Client ID').fill('planee')
+    await admin.getByLabel('Client secret').fill('unused')
+    await admin.getByRole('button', { name: 'Check and save' }).click()
+    await expect(admin.getByLabel('Address of the sign-in service')).toHaveAccessibleDescription(/Nothing was saved/)
+    expect((await person.request.get('/api/v1/admin/system-settings')).status()).toBe(403)
+    await admin.goto('/users')
+    await admin.getByRole('button', { name: 'Access history' }).click()
+    await expect(admin.getByRole('list', { name: 'Access history' }).getByRole('listitem').filter({ hasText: '192.0.2.250/32' })).toContainText('Trusted proxies changed')
+    await admin.getByRole('button', { name: 'Hide access history' }).click()
   })
 
   await test.step('the history and the narrow Persian layout work', async () => {

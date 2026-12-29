@@ -2,6 +2,8 @@ package app
 
 import (
 	"net/netip"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,13 +70,35 @@ func (l *attemptLimit) clear(key string) {
 	delete(l.entries, key)
 }
 
-// visitorKey groups IPv6 by /64, the smallest network usually given to one customer.
-func visitorKey(c fiber.Ctx) string {
-	address, err := netip.ParseAddr(c.IP())
-	if err != nil {
-		return c.IP()
+// visitorAddress reads the forwarded addresses from the right. Caddy adds the one that connected to it, and each trusted
+// proxy vouches for the one before. Everything further left can be made up by the visitor.
+func (a *App) visitorAddress(c fiber.Ctx) netip.Addr {
+	remote, _ := netip.AddrFromSlice(c.RequestCtx().RemoteIP())
+	address := remote.Unmap()
+	if !c.IsProxyTrusted() {
+		return address
 	}
-	address = address.Unmap().WithZone("")
+	var proxies []netip.Prefix
+	if settings, err := a.settings(c.Context()); err == nil {
+		proxies = settings.proxies
+	}
+	hops := strings.Split(c.Get(fiber.HeaderXForwardedFor), ",")
+	for _, hop := range slices.Backward(hops) {
+		next, err := netip.ParseAddr(strings.TrimSpace(hop))
+		if err != nil {
+			break
+		}
+		address = next.Unmap().WithZone("")
+		if !slices.ContainsFunc(proxies, func(proxy netip.Prefix) bool { return proxy.Contains(address) }) {
+			break
+		}
+	}
+	return address
+}
+
+// visitorKey groups IPv6 by /64, the smallest network usually given to one customer.
+func (a *App) visitorKey(c fiber.Ctx) string {
+	address := a.visitorAddress(c)
 	if address.Is4() {
 		return address.String()
 	}
@@ -83,7 +107,7 @@ func visitorKey(c fiber.Ctx) string {
 
 func (a *App) visitorLimit(max int, failuresOnly bool) fiber.Handler {
 	return limiter.New(limiter.Config{
-		Max: max, Expiration: time.Minute, KeyGenerator: visitorKey, SkipSuccessfulRequests: failuresOnly,
+		Max: max, Expiration: time.Minute, KeyGenerator: a.visitorKey, SkipSuccessfulRequests: failuresOnly,
 		LimitReached: func(c fiber.Ctx) error {
 			a.authBlocked.Add(1)
 			return problem(429, "rateLimited", "Too many attempts. Try again shortly.")

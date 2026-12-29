@@ -9,6 +9,8 @@ x-api-env: &api-env
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   MAIL_FROM: ${MAIL_FROM:-}
+  # For local development only.
+  SETTINGS_KEY: ${SETTINGS_KEY:-6465762d6f6e6c792d6465762d6f6e6c792d6465762d6f6e6c792d6465762121}
 
 services:
   postgres:

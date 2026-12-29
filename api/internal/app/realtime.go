@@ -540,10 +540,14 @@ func (a *App) storeChatMessage(ctx context.Context, q *db.Queries, uid string, c
 }
 
 func (a *App) chatSocket() fiber.Handler {
-	return websocket.New(a.runChatSocket, websocket.Config{
-		Origins:          []string{a.config.Origin},
-		HandshakeTimeout: 5 * time.Second,
-	})
+	upgrade := websocket.New(a.runChatSocket, websocket.Config{HandshakeTimeout: 5 * time.Second})
+	return func(c fiber.Ctx) error {
+		// The addresses can change while Planee runs, so the library's fixed list does not fit.
+		if !a.ownOrigin(c.Context(), c.Get("Origin")) {
+			return problem(403, "invalidOrigin", "Request origin does not match Planee")
+		}
+		return upgrade(c)
+	}
 }
 
 func (a *App) runChatSocket(conn *websocket.Conn) {

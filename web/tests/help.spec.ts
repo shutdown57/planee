@@ -7,7 +7,7 @@ test('signed-out users cannot access Help or its private files', async ({ page, 
   for (const path of ['/help', '/help/agents', '/help/unknown-article', '/HELP/agents']) {
     const response = await request.get(path, { maxRedirects: 0 })
     expect(response.status(), path).toBe(302)
-    expect(response.headers().location).toBe('/login')
+    expect(response.headers().location).toBe('/login?next=' + path)
     expect(response.headers()['cache-control']).toContain('no-store')
   }
   for (const method of ['GET', 'HEAD']) {
@@ -343,7 +343,7 @@ test.describe('authenticated Help Center', () => {
         expect((await context.request.get(helpResourcePath + file)).status()).toBe(401)
       }
       await separate.goBack()
-      await expect(separate).toHaveURL(/\/login$/)
+      await expect(separate).toHaveURL(url => url.pathname === '/login')
       await expect(separate.getByRole('heading', { name: 'Connect a coding agent', exact: true })).toHaveCount(0)
     } finally {
       await context.close()

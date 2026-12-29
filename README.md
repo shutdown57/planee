@@ -33,6 +33,10 @@ The account uses its existing password. Reload Planee to see the **Platform Admi
 
 To revoke the global grant, run the same command with `revoke` in place of `grant`. It takes effect on the next API request. Existing workspace and project memberships keep their local permissions. The CLI records grant and revoke changes in the platform audit table.
 
+## Sign in with a company account
+
+A Platform Admin can add sign-in through an OpenID Connect provider: open the account menu and select **System settings**. The client secret is stored encrypted with `SETTINGS_KEY`, so keep that key when you move or restore a database. The same page holds the public address and trusted proxies. If a setting keeps people out, `planee settings reset` returns to the address in `PUBLIC_ORIGIN` without company sign-in or proxies. Passwords keep working beside it. See [company sign-in](docs/offline.md#company-sign-in) for the addresses to register and how accounts are connected.
+
 ## Connect coding agents
 
 Use the [Planee agent setup guide](docs/agents.md) to connect Codex and Claude Code, link a repository to a project, and install the [Planee skill](skills/planee/SKILL.md).
@@ -91,9 +95,9 @@ To test workspace settings for every role, set `PLANEE_TEST_ADMIN_OWNER_LINK` an
 
 To verify My Tasks across workspaces, set `PLANEE_TEST_TASKS_HALLMARK_LINK` and `PLANEE_TEST_TASKS_WORKSPACE_LINK` to fresh owner invitations for the same email address in workspaces named **Hallmark visual baseline** and **My workspace**.
 
-## Offline deployment on an IP address
+## Offline deployment
 
-`make bundle` builds one `dist/planee-VERSION.tar` with everything a server needs to install or update Planee without internet access or a domain name. See [the offline deployment guide](docs/offline.md).
+`make bundle` builds one `dist/planee-VERSION.tar` with everything a server needs to install or update Planee without internet access. See [the offline deployment guide](docs/offline.md).
 
 ## Pilot deployment
 
@@ -103,9 +107,9 @@ Set `PLANEE_DEV=0`, configure the public HTTPS origin and SMTP with STARTTLS, an
 docker compose -f compose.yaml -f deployments/compose.production.yaml up --build -d
 ```
 
-Caddy gets and renews the certificate for `PUBLIC_ORIGIN` and keeps it in the `caddy-data` volume. The migration runs before the API starts.
+Set `SETTINGS_KEY` to the output of `openssl rand -hex 32` first. Caddy gets and renews the certificate for `PUBLIC_ORIGIN` and keeps it in the `caddy-data` volume. The migration runs before the API starts.
 
-Sign-in, reset and invitation limits count each visitor by the address Caddy sees: 20 failed attempts a minute per IPv4 address or IPv6 /64 network. After 20 failed passwords in 15 minutes, an account's password checks pause until the window ends or its password is reset. Keep the API port unpublished. If you put a CDN or another proxy in front of Caddy, add its address ranges to Caddy's [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies), or its visitors will share one limit. The counts are kept in API memory, so a restart clears them and each API instance counts separately.
+Sign-in, reset and invitation limits count each visitor by the address Caddy sees: 20 failed attempts a minute per IPv4 address or IPv6 /64 network. After 20 failed passwords in 15 minutes, an account's password checks pause until the window ends or its password is reset. Keep the API port unpublished. If you put a CDN or another proxy in front of Caddy, enter its address ranges under **System settings** → **Proxy in front of Planee**, or its visitors will share one limit. The counts are kept in API memory, so a restart clears them and each API instance counts separately.
 
 The API exposes internal `/healthz`, `/readyz`, and `/metrics` endpoints. The reverse proxy forwards the health endpoints. Keep metrics on the internal network. Monitor SSE and chat connections, rejected connections, blocked sign-in attempts (`planee_auth_blocked_total`), and the age and depth of the outbox. Back up PostgreSQL and verify a restore in an isolated database before inviting pilot users. Set up SMTP and test real delivery before the pilot. Without SMTP, the person who sends an invitation gets its link to share, and `planee password-reset --email` prints reset links.
 

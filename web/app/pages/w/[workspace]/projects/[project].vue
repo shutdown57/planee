@@ -408,7 +408,7 @@ async function saveSettings(archived = settings.archived) {
       </template>
         </TabsContent>
       </Tabs>
-      <TaskSheet :base="base" :task-id="editId" :people="people" :status="creationStatus" :open="creating || !!editId" :readonly="readonly" :project-revision="observedRevision" @close="closeTask" @saved="refresh" />
+      <TaskSheet :base="base" :task-id="editId" :people="people" :status="creationStatus" :open="creating || !!editId" :readonly="readonly" :project-revision="observedRevision" :can-delete="project?.role === 'manager'" @close="closeTask" @saved="refresh" @deleted="refresh" />
     </template>
   </div>
 </template>

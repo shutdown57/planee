@@ -328,6 +328,54 @@ func (a *App) storeTaskUpdate(ctx context.Context, q *db.Queries, c fiber.Ctx, p
 	return task, a.recordTaskChange(ctx, q, c, p, old, task)
 }
 
+// deleteTask removes a task and everything about it. Managers only, because nothing brings it back. The project audit
+// keeps the title.
+func (a *App) deleteTask(c fiber.Ctx) error {
+	var form struct{ Version int32 }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	err := a.scoped(c, "manage", func(ctx context.Context, q *db.Queries, p db.Project) error {
+		if p.Archived {
+			return problem(409, "restoreToEdit", "Restore the project before changing its data")
+		}
+		task, err := q.GetTask(ctx, db.GetTaskParams{ID: c.Params("task"), ProjectID: p.ID})
+		if err != nil {
+			return err
+		}
+		if task.Version != form.Version {
+			return staleTask()
+		}
+		for _, remove := range []func() error{
+			func() error {
+				return q.DeleteTaskNotifications(ctx, db.DeleteTaskNotificationsParams{WorkspaceID: p.WorkspaceID, Link: taskLink(p, task.ID)})
+			},
+			func() error {
+				return q.DeleteTaskHistory(ctx, db.DeleteTaskHistoryParams{ProjectID: p.ID, TaskID: task.ID})
+			},
+			func() error { return q.DeleteTaskEntries(ctx, task.ID) },
+			func() error {
+				return q.DeleteTaskDependencies(ctx, db.DeleteTaskDependenciesParams{ProjectID: p.ID, TaskID: task.ID})
+			},
+			func() error { return q.DeleteTask(ctx, db.DeleteTaskParams{ID: task.ID, ProjectID: p.ID}) },
+			func() error { return a.audit(c, q, "task.deleted", task.Title) },
+			func() error { return q.EnqueueEvent(ctx, "notification") },
+		} {
+			if err := remove(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	a.wake.notify()
+	return c.SendStatus(204)
+}
+
+func taskLink(p db.Project, id string) string { return projectURL(p.WorkspaceID, p.ID) + "?task=" + id }
+
 func staleTask() error {
 	return problem(409, "taskConflict", "This task changed. Reload the latest version and try again.")
 }
@@ -484,7 +532,7 @@ func (a *App) taskNotice(ctx context.Context, q *db.Queries, p db.Project, task 
 	}
 	return a.notify(ctx, q, allowed, db.CreateNotificationParams{
 		WorkspaceID: p.WorkspaceID, ProjectID: &p.ID, Kind: kind, Body: body,
-		Link: projectURL(p.WorkspaceID, p.ID) + "?task=" + task.ID,
+		Link: taskLink(p, task.ID),
 	})
 }
 

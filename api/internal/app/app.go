@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,7 @@ import (
 type Config struct {
 	DatabaseURL, ValkeyAddress, Origin, Listen    string
 	SMTPAddress, SMTPUser, SMTPPassword, MailFrom string
+	SettingsKey                                   []byte // Encrypts secrets that are saved in the web app.
 	Development                                   bool
 }
 
@@ -39,6 +41,10 @@ func ConfigFromEnv() (Config, error) {
 		SMTPAddress: os.Getenv("SMTP_ADDRESS"), SMTPUser: os.Getenv("SMTP_USER"),
 		SMTPPassword: os.Getenv("SMTP_PASSWORD"), MailFrom: os.Getenv("MAIL_FROM"),
 		Development: os.Getenv("PLANEE_DEV") == "1",
+	}
+	// Planee also works without the key. Only company sign-in needs it.
+	if key, err := hex.DecodeString(os.Getenv("SETTINGS_KEY")); err == nil && len(key) == 32 {
+		c.SettingsKey = key
 	}
 	if c.Listen == "" {
 		c.Listen = ":8080"
@@ -77,6 +83,10 @@ type App struct {
 	passwordFailures  *attemptLimit
 	resetEmails       *attemptLimit
 	authBlocked       atomic.Int64
+	system            atomic.Pointer[systemSettings]
+	systemMu          sync.Mutex
+	sso               atomic.Pointer[ssoProvider]
+	logoutTokens      *attemptLimit
 }
 
 func Open(ctx context.Context, cfg Config, useValkey bool) (*App, error) {
@@ -94,7 +104,8 @@ func Open(ctx context.Context, cfg Config, useValkey bool) (*App, error) {
 		return nil, err
 	}
 	a := &App{config: cfg, pool: pool, q: db.New(pool), policy: policy, wake: newSignal(), lifecycle: ctx, connections: make(map[string]int), passwordSlots: make(chan struct{}, 4),
-		passwordFailures: newAttemptLimit(20, 15*time.Minute), resetEmails: newAttemptLimit(3, 15*time.Minute)}
+		passwordFailures: newAttemptLimit(20, 15*time.Minute), resetEmails: newAttemptLimit(3, 15*time.Minute),
+		logoutTokens: newAttemptLimit(1, 15*time.Minute)}
 	if useValkey {
 		go a.runOutbox(ctx)
 		go a.receiveWakeups(ctx)
@@ -117,8 +128,7 @@ func (a *App) HTTP() *fiber.App {
 		AppName: "Planee", BodyLimit: 128 << 10,
 		ReadTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second,
 		ErrorHandler: problemResponse,
-		// Caddy replaces any X-Forwarded-For a visitor sends. Accept the header only from the internal network.
-		ProxyHeader: fiber.HeaderXForwardedFor, EnableIPValidation: true,
+		// Only Caddy on the internal network may say who the visitor is. See visitorAddress.
 		TrustProxy: true, TrustProxyConfig: fiber.TrustProxyConfig{Private: true, Loopback: true},
 	})
 	server.Get("/metrics", a.metrics)
@@ -131,7 +141,12 @@ func (a *App) HTTP() *fiber.App {
 		}
 		return c.SendStatus(200)
 	})
+	server.Get("/tls-allowed", a.tlsAllowed)
 	a.agentRoutes(server)
+	// The provider sends browsers to the first and calls the second from its server, without an Origin. Many people can
+	// sign out at once.
+	server.Get(ssoCallbackPath, a.visitorLimit(200, false), a.ssoCallback)
+	server.Post(ssoLogoutPath, a.visitorLimit(1000, false), a.ssoBackchannelLogout)
 	api := server.Group("/api/v1", a.httpGuard)
 	auth := api.Group("/auth")
 	// Successful attempts are free so people sharing an address can sign in. The ceiling still bounds password work.
@@ -141,6 +156,9 @@ func (a *App) HTTP() *fiber.App {
 	auth.Post("/reset-password", ceiling, failures, a.reset)
 	auth.Post("/invite", ceiling, failures, a.inviteInfo)
 	auth.Post("/accept-invite", ceiling, failures, a.acceptInvite)
+	auth.Get("/sso", a.ssoStatus)
+	auth.Post("/sso/login", ceiling, a.ssoStart)
+	auth.Post("/sso/connect", ceiling, a.authenticate, a.ssoStart)
 	auth.Get("/me", a.authenticate, a.me)
 	auth.Post("/logout", a.authenticate, a.logout)
 
@@ -161,6 +179,10 @@ func (a *App) HTTP() *fiber.App {
 	users.Post("/users/:user/password-reset", a.resetUserPassword)
 	users.Post("/workspaces", a.createWorkspaceFor)
 	users.Get("/audit", a.platformAudit)
+	users.Get("/system-settings", a.systemSettings)
+	users.Put("/system-settings/address", a.savePublicAddress)
+	users.Put("/system-settings/sso", a.saveSSO)
+	users.Put("/system-settings/proxies", a.saveTrustedProxies)
 
 	w := secured.Group("/workspaces/:workspace")
 	w.Get("/my-tasks", a.workspaceMyTasks)
@@ -213,6 +235,7 @@ func (a *App) HTTP() *fiber.App {
 	p.Post("/tasks", a.createTask)
 	p.Get("/tasks/:task", a.task)
 	p.Put("/tasks/:task", a.updateTask)
+	p.Delete("/tasks/:task", a.deleteTask)
 	p.Post("/tasks/:task/move", a.moveTask)
 	p.Post("/tasks/:task/comments", a.addComment)
 	p.Post("/dependencies", a.addDependency)
@@ -234,7 +257,7 @@ func (a *App) httpGuard(c fiber.Ctx) error {
 	switch c.Method() {
 	case fiber.MethodGet, fiber.MethodHead:
 	default:
-		if c.Get("Origin") != a.config.Origin {
+		if !a.ownOrigin(c.Context(), c.Get("Origin")) {
 			return problem(403, "invalidOrigin", "Request origin does not match Planee")
 		}
 	}

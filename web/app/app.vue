@@ -13,7 +13,7 @@ useHead(() => ({
 useLocalizedValidation()
 const direction = computed(() => localeProperties.value.dir === 'rtl' ? 'rtl' : 'ltr')
 
-const { user, workspaces, notifications, ready, issue, connection, loadSession, syncWorkspace } = usePlanee()
+const { user, workspaces, notifications, ready, issue, connection, leaving, loadSession, syncWorkspace } = usePlanee()
 const router = useRouter()
 const route = router.currentRoute
 let stream: EventSource | undefined
@@ -52,11 +52,12 @@ watch([ready, issue, user, workspaces, () => route.value.params.workspace], () =
   if (ready.value && !issue.value) syncWorkspace(route.value.params.workspace)
 })
 watch([ready, user, () => route.value.path], () => {
-  if (!ready.value || issue.value) return
+  if (!ready.value || issue.value || leaving.value) return
   if (!user.value && !['/login', '/invite', '/reset'].includes(route.value.path)) {
-    void router.replace('/login')
+    const next = route.value.fullPath
+    void router.replace({ path: '/login', query: next === '/' ? {} : { next } })
   }
-  if (user.value && route.value.path === '/login') void router.replace('/')
+  if (user.value && route.value.path === '/login') void router.replace(afterSignIn(route.value.query.next))
 })
 </script>
 

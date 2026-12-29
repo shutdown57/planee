@@ -71,6 +71,20 @@ func run() error {
 		return passwordReset(ctx, cfg, os.Args[2:])
 	case "platform-admin":
 		return platformAdmin(ctx, cfg, os.Args[2:])
+	case "settings":
+		if len(os.Args) != 3 || os.Args[2] != "reset" {
+			return errors.New("usage: planee settings reset")
+		}
+		server, err := app.Open(ctx, cfg, false)
+		if err != nil {
+			return err
+		}
+		defer server.Close()
+		if err := server.ResetSettings(ctx); err != nil {
+			return err
+		}
+		fmt.Println("Planee uses the installation address again. Company sign-in is off and no proxy is trusted.")
+		return nil
 	case "serve":
 		server, err := app.Open(ctx, cfg, true)
 		if err != nil {
@@ -89,7 +103,7 @@ func run() error {
 			return http.ShutdownWithContext(shutdown)
 		}
 	default:
-		return errors.New("available commands: serve, migrate, bootstrap, password-reset, platform-admin")
+		return errors.New("available commands: serve, migrate, bootstrap, password-reset, platform-admin, settings")
 	}
 }
 

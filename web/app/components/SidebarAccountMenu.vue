@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronsUpDown, LogOut, Settings, Users } from '@lucide/vue'
+import { ChevronsUpDown, LogOut, ServerCog, Settings, Users } from '@lucide/vue'
 import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
@@ -10,7 +10,7 @@ defineProps<{ user: SessionUser }>()
 const { isMobile, setOpenMobile } = useSidebar()
 const { localeProperties } = useI18n()
 const route = useRoute()
-const { loadSession } = usePlanee()
+const { signOut } = usePlanee()
 const busy = ref(false)
 const error = ref('')
 
@@ -19,9 +19,7 @@ async function logout() {
   busy.value = true
   error.value = ''
   try {
-    await api('/auth/logout', { method: 'POST' })
-    await loadSession()
-    await navigateTo('/login')
+    await signOut()
   } catch (cause) {
     error.value = errorKey(cause)
   } finally {
@@ -35,7 +33,7 @@ async function logout() {
     <SidebarMenuItem>
       <DropdownMenu :modal="false">
         <DropdownMenuTrigger as-child>
-          <SidebarMenuButton size="lg" type="button" :is-active="route.path === '/settings' || route.path === '/users'" :aria-description="$t('account.menu')">
+          <SidebarMenuButton size="lg" type="button" :is-active="['/settings', '/system', '/users'].includes(route.path)" :aria-description="$t('account.menu')">
             <Avatar class="size-8 rounded-md" aria-hidden="true">
               <AvatarFallback class="rounded-md bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground">{{ user.name.slice(0, 2).toUpperCase() }}</AvatarFallback>
             </Avatar>
@@ -55,6 +53,9 @@ async function logout() {
         >
           <DropdownMenuItem as-child @select="setOpenMobile(false)">
             <NuxtLink to="/settings" :aria-current="route.path === '/settings' ? 'page' : undefined"><Settings aria-hidden="true" />{{ $t('account.settings') }}</NuxtLink>
+          </DropdownMenuItem>
+          <DropdownMenuItem v-if="user.platform_admin" as-child @select="setOpenMobile(false)">
+            <NuxtLink to="/system" :aria-current="route.path === '/system' ? 'page' : undefined"><ServerCog aria-hidden="true" />{{ $t('system.title') }}</NuxtLink>
           </DropdownMenuItem>
           <DropdownMenuItem v-if="user.platform_admin" as-child @select="setOpenMobile(false)">
             <NuxtLink to="/users" :aria-current="route.path === '/users' ? 'page' : undefined"><Users aria-hidden="true" />{{ $t('users.title') }}</NuxtLink>

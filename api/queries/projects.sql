@@ -85,3 +85,13 @@ INSERT INTO milestones (id, project_id, title, date) VALUES ($1,$2,$3,$4) RETURN
 UPDATE milestones SET title = $3, date = $4 WHERE id = $1 AND project_id = $2 RETURNING *;
 -- name: DeleteMilestone :execrows
 DELETE FROM milestones WHERE id = $1 AND project_id = $2;
+-- name: DeleteTaskNotifications :exec
+DELETE FROM notifications WHERE workspace_id = $1 AND link = $2;
+-- name: DeleteTaskHistory :exec
+DELETE FROM task_status_history WHERE project_id = $1 AND task_id = $2;
+-- name: DeleteTaskEntries :exec
+DELETE FROM task_entries WHERE task_id = $1;
+-- name: DeleteTaskDependencies :exec
+DELETE FROM dependencies WHERE project_id = $1 AND (predecessor_id = sqlc.arg(task_id) OR successor_id = sqlc.arg(task_id));
+-- name: DeleteTask :exec
+DELETE FROM tasks WHERE id = $1 AND project_id = $2;

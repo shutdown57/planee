@@ -16,6 +16,7 @@ x-api: &api
     DATABASE_URL: postgres://planee:${POSTGRES_PASSWORD:?}@postgres:5432/planee
     PUBLIC_ORIGIN: https://${PLANEE_IP:?}
     PLANEE_DEV: "0"
+    SETTINGS_KEY: ${SETTINGS_KEY:?}
 
 services:
   postgres:

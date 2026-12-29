@@ -172,6 +172,6 @@ test('workspace and global My Tasks preserve the selected workspace', async ({ p
   const logout = await page.request.post('/api/v1/auth/logout', { headers: { Origin: origin } })
   expect(logout.status()).toBe(204)
   await page.reload()
-  await expect(page).toHaveURL(origin + '/login')
+  await expect(page).toHaveURL(url => url.pathname === '/login')
   expect(await page.evaluate(() => sessionStorage.getItem('planee-selected-workspace'))).toBeNull()
 })

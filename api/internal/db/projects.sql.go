@@ -258,6 +258,71 @@ func (q *Queries) DeleteMilestone(ctx context.Context, arg DeleteMilestoneParams
 	return result.RowsAffected(), nil
 }
 
+const deleteTask = `-- name: DeleteTask :exec
+DELETE FROM tasks WHERE id = $1 AND project_id = $2
+`
+
+type DeleteTaskParams struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"project_id"`
+}
+
+func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
+	_, err := q.db.Exec(ctx, deleteTask, arg.ID, arg.ProjectID)
+	return err
+}
+
+const deleteTaskDependencies = `-- name: DeleteTaskDependencies :exec
+DELETE FROM dependencies WHERE project_id = $1 AND (predecessor_id = $2 OR successor_id = $2)
+`
+
+type DeleteTaskDependenciesParams struct {
+	ProjectID string `json:"project_id"`
+	TaskID    string `json:"task_id"`
+}
+
+func (q *Queries) DeleteTaskDependencies(ctx context.Context, arg DeleteTaskDependenciesParams) error {
+	_, err := q.db.Exec(ctx, deleteTaskDependencies, arg.ProjectID, arg.TaskID)
+	return err
+}
+
+const deleteTaskEntries = `-- name: DeleteTaskEntries :exec
+DELETE FROM task_entries WHERE task_id = $1
+`
+
+func (q *Queries) DeleteTaskEntries(ctx context.Context, taskID string) error {
+	_, err := q.db.Exec(ctx, deleteTaskEntries, taskID)
+	return err
+}
+
+const deleteTaskHistory = `-- name: DeleteTaskHistory :exec
+DELETE FROM task_status_history WHERE project_id = $1 AND task_id = $2
+`
+
+type DeleteTaskHistoryParams struct {
+	ProjectID string `json:"project_id"`
+	TaskID    string `json:"task_id"`
+}
+
+func (q *Queries) DeleteTaskHistory(ctx context.Context, arg DeleteTaskHistoryParams) error {
+	_, err := q.db.Exec(ctx, deleteTaskHistory, arg.ProjectID, arg.TaskID)
+	return err
+}
+
+const deleteTaskNotifications = `-- name: DeleteTaskNotifications :exec
+DELETE FROM notifications WHERE workspace_id = $1 AND link = $2
+`
+
+type DeleteTaskNotificationsParams struct {
+	WorkspaceID string `json:"workspace_id"`
+	Link        string `json:"link"`
+}
+
+func (q *Queries) DeleteTaskNotifications(ctx context.Context, arg DeleteTaskNotificationsParams) error {
+	_, err := q.db.Exec(ctx, deleteTaskNotifications, arg.WorkspaceID, arg.Link)
+	return err
+}
+
 const getProject = `-- name: GetProject :one
 SELECT id, workspace_id, name, description, archived, lead_id, revision FROM projects WHERE id = $1 AND workspace_id = $2
 `

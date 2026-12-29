@@ -3,12 +3,12 @@ INSERT INTO platform_admins (user_id) VALUES ($1) ON CONFLICT DO NOTHING;
 -- name: RevokePlatformAdmin :execrows
 DELETE FROM platform_admins WHERE user_id = $1;
 -- name: AuditPlatformAdminChange :exec
-INSERT INTO platform_admin_events (user_id, action, actor_id) VALUES ($1, $2, $3);
+INSERT INTO platform_admin_events (user_id, action, actor_id) VALUES (sqlc.arg(user_id)::text, $1, $2);
 -- name: IsPlatformAdmin :one
 SELECT EXISTS (SELECT 1 FROM platform_admins WHERE user_id = $1);
 -- name: PlatformAdminEvents :many
 SELECT e.id, a.name AS actor_name, e.action, coalesce(e.subject, u.email)::text AS subject, e.created_at
-FROM platform_admin_events e JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor_id
+FROM platform_admin_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor_id
 ORDER BY e.id DESC LIMIT 100;
 -- name: ListUsers :many
 SELECT u.id, u.email, u.name, u.suspended_at, u.last_sign_in_at,

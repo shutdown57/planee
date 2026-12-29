@@ -4,14 +4,17 @@ INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4);
 SELECT * FROM users WHERE email = $1 AND kind = 'human';
 -- name: SessionUser :one
 SELECT u.id, u.email, u.name,
-EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin
+EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin,
+(u.sso_subject IS NOT NULL)::boolean AS sso_connected
 FROM users u JOIN sessions s ON s.user_id = u.id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.kind = 'human' AND u.suspended_at IS NULL;
 -- name: CreateSession :exec
 WITH signed_in AS (UPDATE users SET last_sign_in_at = now() WHERE id = $2)
-INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days');
+INSERT INTO sessions (token_hash, user_id, sso_sid, sso_id_token, expires_at) VALUES ($1, $2, $3, $4, now() + interval '7 days');
 -- name: DeleteSession :exec
 DELETE FROM sessions WHERE token_hash = $1;
+-- name: EndSession :one
+DELETE FROM sessions WHERE token_hash = $1 RETURNING sso_sid, sso_id_token;
 -- name: DeleteUserSessions :exec
 DELETE FROM sessions WHERE user_id = $1;
 -- name: CreatePasswordReset :exec

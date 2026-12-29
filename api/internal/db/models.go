@@ -117,7 +117,7 @@ type PlatformAdmin struct {
 
 type PlatformAdminEvent struct {
 	ID        int64              `json:"id"`
-	UserID    string             `json:"user_id"`
+	UserID    *string            `json:"user_id"`
 	Action    string             `json:"action"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	ActorID   *string            `json:"actor_id"`
@@ -143,9 +143,33 @@ type ProjectMember struct {
 }
 
 type Session struct {
-	TokenHash string             `json:"token_hash"`
-	UserID    string             `json:"user_id"`
-	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	TokenHash  string             `json:"token_hash"`
+	UserID     string             `json:"user_id"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	SsoSid     *string            `json:"sso_sid"`
+	SsoIDToken *string            `json:"sso_id_token"`
+}
+
+type SsoLogin struct {
+	StateHash   string             `json:"state_hash"`
+	BrowserHash string             `json:"browser_hash"`
+	Nonce       string             `json:"nonce"`
+	Verifier    string             `json:"verifier"`
+	Next        string             `json:"next"`
+	Silent      bool               `json:"silent"`
+	SessionHash *string            `json:"session_hash"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+}
+
+type SystemSetting struct {
+	ID              bool     `json:"id"`
+	Version         int32    `json:"version"`
+	PublicAddress   string   `json:"public_address"`
+	SsoEnabled      bool     `json:"sso_enabled"`
+	SsoIssuer       string   `json:"sso_issuer"`
+	SsoClientID     string   `json:"sso_client_id"`
+	SsoClientSecret []byte   `json:"sso_client_secret"`
+	TrustedProxies  []string `json:"trusted_proxies"`
 }
 
 type Task struct {
@@ -199,6 +223,7 @@ type User struct {
 	Kind         string             `json:"kind"`
 	SuspendedAt  pgtype.Timestamptz `json:"suspended_at"`
 	LastSignInAt pgtype.Timestamptz `json:"last_sign_in_at"`
+	SsoSubject   *string            `json:"sso_subject"`
 }
 
 type Workspace struct {

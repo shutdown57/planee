@@ -44,6 +44,8 @@ func (a *App) agentBatchCreate(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	// Read before the transaction, which already holds a database connection.
+	origin := a.origin(c.Context())
 	var payload json.RawMessage
 	err = a.scoped(c, "work", func(ctx context.Context, q *db.Queries, p db.Project) error {
 		var err error
@@ -51,7 +53,7 @@ func (a *App) agentBatchCreate(c fiber.Ctx) error {
 		payload, err = agentReceipt(ctx, q, db.GetAgentReceiptParams{
 			AgentID: actor(c).ID, Operation: "tasks.batch", ScopeID: p.ID, RequestKey: key,
 		}, form, func() (any, error) {
-			result, err := a.insertBacklog(ctx, q, c, p, form)
+			result, err := a.insertBacklog(ctx, q, c, p, form, origin)
 			if err != nil {
 				return result, err
 			}
@@ -66,7 +68,7 @@ func (a *App) agentBatchCreate(c fiber.Ctx) error {
 	return c.Status(201).JSON(payload)
 }
 
-func (a *App) insertBacklog(ctx context.Context, q *db.Queries, c fiber.Ctx, p db.Project, batch agentapi.BatchForm) (backlogReceipt, error) {
+func (a *App) insertBacklog(ctx context.Context, q *db.Queries, c fiber.Ctx, p db.Project, batch agentapi.BatchForm, origin string) (backlogReceipt, error) {
 	result := backlogReceipt{Tasks: make([]taskReceipt, 0, len(batch.Tasks))}
 	refs := make(map[string]string, len(batch.Tasks))
 	for _, draft := range batch.Tasks {
@@ -86,7 +88,7 @@ func (a *App) insertBacklog(ctx context.Context, q *db.Queries, c fiber.Ctx, p d
 			return result, err
 		}
 		refs[draft.Ref] = task.ID
-		result.Tasks = append(result.Tasks, taskReceipt{draft.Ref, task.ID, a.config.Origin + projectURL(p.WorkspaceID, p.ID) + "?task=" + task.ID})
+		result.Tasks = append(result.Tasks, taskReceipt{draft.Ref, task.ID, origin + taskLink(p, task.ID)})
 	}
 	for _, edge := range batch.Edges {
 		predecessor, successor := resolveDraftRef(refs, edge.Predecessor), resolveDraftRef(refs, edge.Successor)

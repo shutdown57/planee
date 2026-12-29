@@ -12,17 +12,17 @@ import (
 )
 
 const auditPlatformAdminChange = `-- name: AuditPlatformAdminChange :exec
-INSERT INTO platform_admin_events (user_id, action, actor_id) VALUES ($1, $2, $3)
+INSERT INTO platform_admin_events (user_id, action, actor_id) VALUES ($3::text, $1, $2)
 `
 
 type AuditPlatformAdminChangeParams struct {
-	UserID  string  `json:"user_id"`
 	Action  string  `json:"action"`
 	ActorID *string `json:"actor_id"`
+	UserID  string  `json:"user_id"`
 }
 
 func (q *Queries) AuditPlatformAdminChange(ctx context.Context, arg AuditPlatformAdminChangeParams) error {
-	_, err := q.db.Exec(ctx, auditPlatformAdminChange, arg.UserID, arg.Action, arg.ActorID)
+	_, err := q.db.Exec(ctx, auditPlatformAdminChange, arg.Action, arg.ActorID, arg.UserID)
 	return err
 }
 
@@ -116,7 +116,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 }
 
 const lockUserByID = `-- name: LockUserByID :one
-SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at FROM users WHERE id = $1 AND kind = 'human' FOR UPDATE
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject FROM users WHERE id = $1 AND kind = 'human' FOR UPDATE
 `
 
 func (q *Queries) LockUserByID(ctx context.Context, id string) (User, error) {
@@ -131,13 +131,14 @@ func (q *Queries) LockUserByID(ctx context.Context, id string) (User, error) {
 		&i.Kind,
 		&i.SuspendedAt,
 		&i.LastSignInAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }
 
 const platformAdminEvents = `-- name: PlatformAdminEvents :many
 SELECT e.id, a.name AS actor_name, e.action, coalesce(e.subject, u.email)::text AS subject, e.created_at
-FROM platform_admin_events e JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor_id
+FROM platform_admin_events e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor_id
 ORDER BY e.id DESC LIMIT 100
 `
 

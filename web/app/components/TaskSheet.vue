@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Field, FieldLabel, FieldError } from '~/components/ui/field'
-import { Archive, ArrowUpRight, History, MessageSquare } from '@lucide/vue'
+import { Archive, ArrowUpRight, History, MessageSquare, Trash2 } from '@lucide/vue'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '~/components/ui/alert-dialog'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
@@ -14,8 +15,8 @@ import { priorities, stages, type Person, type Task, type TaskEntry } from '~/li
 const { timestampLabel } = usePlaneeFormats()
 const { activityText } = useSystemMessages()
 const { localeProperties } = useI18n()
-const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean; projectLink?: string; projectRevision?: number }>()
-const emit = defineEmits<{ close: []; closeAutoFocus: [event: Event]; saved: [task: Task]; unavailable: [code: string] }>()
+const props = defineProps<{ base: string; people: Person[]; taskId?: string; status?: Task['status']; open: boolean; readonly?: boolean; canDelete?: boolean; projectLink?: string; projectRevision?: number }>()
+const emit = defineEmits<{ close: []; closeAutoFocus: [event: Event]; saved: [task: Task]; deleted: []; unavailable: [code: string] }>()
 const form = reactive({ title:'', description:'', status:'todo' as Task['status'], priority:'none' as Task['priority'], assignee_id:'', labels:'', start_date:'', finish_date:'', version:0, archived:false })
 const savedTask = shallowRef<Task>()
 const entries = ref<TaskEntry[]>([])
@@ -26,6 +27,8 @@ const error = ref('')
 const stale = ref(false)
 const comment = ref('')
 const mention = ref('none')
+const deleting = ref(false)
+const deleteButton = useTemplateRef<HTMLElement>('deleteButton')
 const mentions = ref<string[]>([])
 
 function fill(task?: Task) {
@@ -111,6 +114,19 @@ async function save(archived = form.archived) {
     stale.value = e instanceof RequestError && e.status === 409 && e.code === 'taskConflict'
   } finally { busy.value = false }
 }
+async function remove() {
+  busy.value = true
+  error.value = ''
+  try {
+    await api(props.base + '/tasks/' + props.taskId, { method:'DELETE', body:{ version:form.version } })
+    emit('close')
+    emit('deleted')
+  } catch (e) {
+    error.value = errorKey(e)
+    if (e instanceof RequestError && [401, 403, 404].includes(e.status)) emit('unavailable', error.value)
+    stale.value = e instanceof RequestError && e.status === 409 && e.code === 'taskConflict'
+  } finally { busy.value = false }
+}
 async function sendComment() {
   if (!comment.value.trim()) return
   busy.value = true
@@ -186,6 +202,20 @@ function markMention(value: unknown) {
           <SheetFooter v-if="!readonly" class="flex-row flex-wrap justify-start gap-2 border-t px-0 pb-0 pt-4">
             <Button type="submit" :disabled="busy || stale">{{ taskId ? $t('ui.saveChanges') : $t('ui.createTask') }}</Button>
             <Button v-if="taskId" type="button" variant="outline" :disabled="busy || stale" @click="save(!form.archived)"><Archive :size="15" aria-hidden="true" /> {{ form.archived ? $t('ui.restoreTask') : $t('ui.archiveTask') }}</Button>
+            <span v-if="taskId && canDelete" ref="deleteButton"><Button type="button" variant="outline" class="text-destructive" :disabled="busy || stale" @click="deleting = true"><Trash2 :size="15" aria-hidden="true" /> {{ $t('ui.deleteTask') }}</Button></span>
+            <AlertDialog v-model:open="deleting">
+              <AlertDialogContent @close-auto-focus="event => { event.preventDefault(); deleteButton?.querySelector('button')?.focus() }">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{{ $t('ui.deleteTaskTitle') }}</AlertDialogTitle>
+                  <AlertDialogDescription>{{ $t('ui.deleteTaskWarning') }}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <p class="font-medium [overflow-wrap:anywhere]"><bdi>{{ savedTask?.title }}</bdi></p>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{{ $t('ui.cancel') }}</AlertDialogCancel>
+                  <AlertDialogAction @click="remove">{{ $t('ui.deletePermanently') }}</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </SheetFooter>
         </form>
         <section v-if="taskId && !loading && !loadFailed" class="space-y-3 border-t pt-4">

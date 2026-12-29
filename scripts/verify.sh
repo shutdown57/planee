@@ -30,6 +30,7 @@ export PLANEE_PORT=${PLANEE_VERIFY_PORT:-$(node -e '
 export PUBLIC_ORIGIN="http://127.0.0.1:$PLANEE_PORT" PLANEE_DEV=1
 export POSTGRES_PASSWORD="verify-$$-${scratch##*.}"
 export SMTP_ADDRESS= SMTP_USER= SMTP_PASSWORD= MAIL_FROM=
+unset SETTINGS_KEY
 unset NO_COLOR PLANEE_TEST_CHROMIUM
 cat > "$scratch/compose.yaml" <<EOF
 services:
@@ -154,3 +155,15 @@ check_outage() {
 check_outage /login 200 '<div id="__nuxt">'
 check_outage /api/v1/auth/me 502 '"code":"serviceUnavailable"'
 check_outage /help 502 '<div id="__nuxt">'
+
+# Browsers send no server name for an IP address. An installation on one must open even while the API is down.
+"${compose[@]}" run --rm --detach --no-deps --name "$project-ip" --publish 127.0.0.1::443 -e SITE_ADDRESS=https://192.0.2.1 \
+    -e CADDY_GLOBAL_OPTIONS=$'default_sni 192.0.2.1\nlocal_certs' web >/dev/null
+address=$(docker port "$project-ip" 443/tcp)
+if ! curl -kfsS --retry 10 --retry-delay 1 --retry-all-errors --max-time 10 -o /dev/null "https://$address/login"; then
+    docker logs "$project-ip" >&2
+    docker stop --time 2 "$project-ip" >/dev/null
+    printf 'The installation address does not open over HTTPS.\n' >&2
+    exit 1
+fi
+docker stop --time 2 "$project-ip" >/dev/null

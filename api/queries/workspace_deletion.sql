@@ -35,4 +35,4 @@ DELETE FROM workspaces WHERE id = $1;
 -- name: DeleteAgentUsers :exec
 DELETE FROM users WHERE id = ANY(sqlc.arg(ids)::text[]) AND kind = 'agent';
 -- name: AuditWorkspaceDeletion :exec
-INSERT INTO platform_admin_events (user_id, action, actor_id, subject) VALUES (sqlc.arg(actor_id), 'delete_workspace', sqlc.arg(actor_id), sqlc.arg(name)::text);
+INSERT INTO platform_admin_events (user_id, action, actor_id, subject) VALUES (sqlc.arg(actor_id)::text, 'delete_workspace', sqlc.arg(actor_id)::text, sqlc.arg(name)::text);

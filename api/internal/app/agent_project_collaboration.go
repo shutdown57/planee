@@ -153,12 +153,12 @@ func (a *App) agentInvitationWrite(operation string, status int) fiber.Handler {
 			case a.config.Development && a.config.SMTPAddress == "":
 				receipt.Delivery = "development"
 				// The existing development mail sink is available to the operator.
-				_ = a.sendMail(email, "You’re invited to Planee", "دعوت به Planee", "/invite#"+token)
+				_ = a.sendMail(c.Context(), email, "You’re invited to Planee", "دعوت به Planee", "/invite#"+token)
 			case a.config.SMTPAddress == "":
 				receipt.Delivery = "not_configured"
 			default:
 				receipt.Delivery = "sent"
-				if err := a.sendMail(email, "You’re invited to Planee", "دعوت به Planee", "/invite#"+token); err != nil {
+				if err := a.sendMail(c.Context(), email, "You’re invited to Planee", "دعوت به Planee", "/invite#"+token); err != nil {
 					receipt.Delivery = "unknown"
 					slog.Warn("agent invitation delivery could not be confirmed", "invite", receipt.ID)
 				}

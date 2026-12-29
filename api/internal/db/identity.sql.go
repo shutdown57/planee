@@ -193,16 +193,23 @@ func (q *Queries) CreatePasswordReset(ctx context.Context, arg CreatePasswordRes
 
 const createSession = `-- name: CreateSession :exec
 WITH signed_in AS (UPDATE users SET last_sign_in_at = now() WHERE id = $2)
-INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')
+INSERT INTO sessions (token_hash, user_id, sso_sid, sso_id_token, expires_at) VALUES ($1, $2, $3, $4, now() + interval '7 days')
 `
 
 type CreateSessionParams struct {
-	TokenHash string `json:"token_hash"`
-	UserID    string `json:"user_id"`
+	TokenHash  string  `json:"token_hash"`
+	UserID     string  `json:"user_id"`
+	SsoSid     *string `json:"sso_sid"`
+	SsoIDToken *string `json:"sso_id_token"`
 }
 
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
-	_, err := q.db.Exec(ctx, createSession, arg.TokenHash, arg.UserID)
+	_, err := q.db.Exec(ctx, createSession,
+		arg.TokenHash,
+		arg.UserID,
+		arg.SsoSid,
+		arg.SsoIDToken,
+	)
 	return err
 }
 
@@ -302,6 +309,22 @@ func (q *Queries) DeleteWorkspaceMember(ctx context.Context, arg DeleteWorkspace
 	return result.RowsAffected(), nil
 }
 
+const endSession = `-- name: EndSession :one
+DELETE FROM sessions WHERE token_hash = $1 RETURNING sso_sid, sso_id_token
+`
+
+type EndSessionRow struct {
+	SsoSid     *string `json:"sso_sid"`
+	SsoIDToken *string `json:"sso_id_token"`
+}
+
+func (q *Queries) EndSession(ctx context.Context, tokenHash string) (EndSessionRow, error) {
+	row := q.db.QueryRow(ctx, endSession, tokenHash)
+	var i EndSessionRow
+	err := row.Scan(&i.SsoSid, &i.SsoIDToken)
+	return i, err
+}
+
 const inviteByID = `-- name: InviteByID :one
 SELECT id, workspace_id, project_id, email, role, token_hash, created_by, expires_at, accepted_at, revoked_at FROM invitations WHERE id = $1 AND workspace_id = $2
 AND project_id IS NOT DISTINCT FROM $3::text AND accepted_at IS NULL AND revoked_at IS NULL
@@ -378,7 +401,7 @@ func (q *Queries) LockInvite(ctx context.Context, tokenHash string) (Invitation,
 }
 
 const lockUserByEmail = `-- name: LockUserByEmail :one
-SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at FROM users WHERE email = $1 AND kind = 'human' FOR UPDATE
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject FROM users WHERE email = $1 AND kind = 'human' FOR UPDATE
 `
 
 func (q *Queries) LockUserByEmail(ctx context.Context, email string) (User, error) {
@@ -393,6 +416,7 @@ func (q *Queries) LockUserByEmail(ctx context.Context, email string) (User, erro
 		&i.Kind,
 		&i.SuspendedAt,
 		&i.LastSignInAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }
@@ -617,7 +641,8 @@ func (q *Queries) RotateInvite(ctx context.Context, arg RotateInviteParams) (int
 
 const sessionUser = `-- name: SessionUser :one
 SELECT u.id, u.email, u.name,
-EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin
+EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin,
+(u.sso_subject IS NOT NULL)::boolean AS sso_connected
 FROM users u JOIN sessions s ON s.user_id = u.id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.kind = 'human' AND u.suspended_at IS NULL
 `
@@ -627,6 +652,7 @@ type SessionUserRow struct {
 	Email         string `json:"email"`
 	Name          string `json:"name"`
 	PlatformAdmin bool   `json:"platform_admin"`
+	SsoConnected  bool   `json:"sso_connected"`
 }
 
 func (q *Queries) SessionUser(ctx context.Context, tokenHash string) (SessionUserRow, error) {
@@ -637,6 +663,7 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash string) (SessionUse
 		&i.Email,
 		&i.Name,
 		&i.PlatformAdmin,
+		&i.SsoConnected,
 	)
 	return i, err
 }
@@ -712,7 +739,7 @@ func (q *Queries) UpdateWorkspaceName(ctx context.Context, arg UpdateWorkspaceNa
 }
 
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at FROM users WHERE email = $1 AND kind = 'human'
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject FROM users WHERE email = $1 AND kind = 'human'
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -727,6 +754,7 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.Kind,
 		&i.SuspendedAt,
 		&i.LastSignInAt,
+		&i.SsoSubject,
 	)
 	return i, err
 }

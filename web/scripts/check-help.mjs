@@ -21,7 +21,7 @@ function vueFiles(directory) {
 }
 
 function targetIsValid(target) {
-  if (target === '/login' || target === '/help') return
+  if (['/login', '/help', '/system'].includes(target)) return
   const [, topic, section] = /^\/help\/([\w-]+)(?:#([\w-]+))?$/.exec(target) ?? []
   assert.ok(isHelpTopic(topic), 'Unknown help target ' + target)
   if (section) assert.ok(helpTopics[topic].sections.includes(section), 'Unknown help section ' + target)

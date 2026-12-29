@@ -497,13 +497,13 @@ func (a *App) issueInvite(ctx context.Context, q *db.Queries, id, wid string, pi
 func (a *App) invitationResponse(c fiber.Ctx, id, email, token string, status int) error {
 	path := "/invite#" + token
 	result := fiber.Map{"id": id}
-	err := a.sendMail(email, "You’re invited to Planee", "دعوت به Planee", path)
+	err := a.sendMail(c.Context(), email, "You’re invited to Planee", "دعوت به Planee", path)
 	result["email_sent"] = err == nil && a.config.SMTPAddress != ""
 	if err != nil {
 		slog.Warn("invitation email could not be sent", "error", err)
 	}
 	if a.config.showLinks() {
-		result["invitation_link"] = a.config.Origin + path
+		result["invitation_link"] = a.origin(c.Context()) + path
 	}
 	a.wake.notify()
 	return c.Status(status).JSON(result)
@@ -612,7 +612,7 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	session := c.Cookies(sessionCookie)
+	session := c.Cookies(a.cookieName(sessionCookie))
 	signedIn, err := a.q.SessionUser(ctx, digest(session))
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -668,7 +668,7 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 				return accountSuspended()
 			}
 			if signedIn.ID != "" {
-				if _, err := q.SessionUser(ctx, digest(c.Cookies(sessionCookie))); err != nil {
+				if _, err := q.SessionUser(ctx, digest(c.Cookies(a.cookieName(sessionCookie)))); err != nil {
 					if errors.Is(err, pgx.ErrNoRows) {
 						return problem(401, "signInForInvitation", "Sign in again to accept this invitation")
 					}
@@ -749,17 +749,22 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 				return err
 			}
 		}
+		// A company sign-in stays one, so signing out there still ends this session.
+		var ended db.EndSessionRow
 		if signedIn.ID != "" {
-			if err := q.DeleteSession(ctx, digest(c.Cookies(sessionCookie))); err != nil {
+			var err error
+			if ended, err = q.EndSession(ctx, digest(c.Cookies(a.cookieName(sessionCookie)))); err != nil {
 				return err
 			}
 		}
-		return q.CreateSession(ctx, db.CreateSessionParams{TokenHash: digest(session), UserID: uid})
+		return q.CreateSession(ctx, db.CreateSessionParams{
+			TokenHash: digest(session), UserID: uid, SsoSid: ended.SsoSid, SsoIDToken: ended.SsoIDToken,
+		})
 	})
 	if err != nil {
 		return err
 	}
-	a.setCookie(c, session, 7*24*60*60)
+	a.setCookie(c, session, sessionSeconds)
 	a.wake.notify()
 	return c.JSON(fiber.Map{"redirect": redirect})
 }

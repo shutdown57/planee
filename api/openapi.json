@@ -395,6 +395,25 @@
           "Account"
         ],
         "responses": {
+          "200": {
+            "description": "Signed out of Planee. Open the address to sign out of the company account too.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
           "204": {
             "description": "Success"
           },
@@ -419,6 +438,296 @@
               "type": "string",
               "format": "uri"
             }
+          }
+        ]
+      }
+    },
+    "/auth/sso": {
+      "get": {
+        "operationId": "ssoStatus",
+        "summary": "Company sign-in status",
+        "tags": [
+          "Account"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/auth/sso/login": {
+      "post": {
+        "operationId": "ssoLogin",
+        "summary": "Start signing in with a company account",
+        "description": "Open the returned address in the same browser.",
+        "tags": [
+          "Account"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "next": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Path on this site to open afterwards."
+                  },
+                  "silent": {
+                    "type": "boolean",
+                    "description": "Come back at once when the person is not signed in to the provider."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ]
+      }
+    },
+    "/auth/sso/connect": {
+      "post": {
+        "operationId": "ssoConnect",
+        "summary": "Connect a company account to the signed-in account",
+        "description": "Open the returned address in the same browser.",
+        "tags": [
+          "Account"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "next": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Path on this site to open afterwards."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ]
+      }
+    },
+    "/auth/callback": {
+      "get": {
+        "operationId": "ssoCallback",
+        "summary": "Finish a company sign-in",
+        "description": "The provider sends the browser here. Problems redirect to the sign-in page or Settings with a code in the sso parameter.",
+        "tags": [
+          "Account"
+        ],
+        "responses": {
+          "303": {
+            "description": "Signed in, or back to a page that explains the problem"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "servers": [
+          {
+            "url": "/",
+            "description": "Outside the API path"
+          }
+        ]
+      }
+    },
+    "/auth/backchannel-logout": {
+      "post": {
+        "operationId": "ssoBackchannelLogout",
+        "summary": "OpenID Connect back-channel logout",
+        "description": "Called by the provider. The signed token is the credential.",
+        "tags": [
+          "Account"
+        ],
+        "responses": {
+          "200": {
+            "description": "Sessions ended"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "logout_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "logout_token"
+                ]
+              }
+            }
+          }
+        },
+        "servers": [
+          {
+            "url": "/",
+            "description": "Outside the API path"
           }
         ]
       }
@@ -769,6 +1078,251 @@
             }
           }
         }
+      }
+    },
+    "/admin/system-settings": {
+      "get": {
+        "operationId": "systemSettings",
+        "summary": "System settings, for Platform Admins",
+        "tags": [
+          "Platform"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/system-settings/address": {
+      "put": {
+        "operationId": "savePublicAddress",
+        "summary": "Save the public address",
+        "tags": [
+          "Platform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "description": "The version that was read. Another one returns 409."
+                  },
+                  "address": {
+                    "type": "string",
+                    "description": "An https origin with a domain name. Empty means the installation address."
+                  }
+                },
+                "required": [
+                  "version",
+                  "address"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/system-settings/sso": {
+      "put": {
+        "operationId": "saveCompanySignIn",
+        "summary": "Check and save company sign-in, or turn it off",
+        "tags": [
+          "Platform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "description": "The version that was read. Another one returns 409."
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "issuer": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "description": "Leave empty to keep the saved secret. Required when the issuer or client ID changes."
+                  }
+                },
+                "required": [
+                  "version",
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/system-settings/proxies": {
+      "put": {
+        "operationId": "saveTrustedProxies",
+        "summary": "Save the trusted proxies",
+        "tags": [
+          "Platform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "description": "The version that was read. Another one returns 409."
+                  },
+                  "proxies": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "proxies"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ]
       }
     },
     "/workspaces": {
@@ -3560,6 +4114,87 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/TaskUpdate"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTask",
+        "summary": "Permanently delete a task",
+        "description": "For project Managers. Removes its comments, history, dependencies and notifications. The project audit keeps the title.",
+        "tags": [
+          "Project"
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "description": "The task version that was read. Another one returns taskConflict."
+                  }
+                },
+                "required": [
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           }
@@ -10187,7 +10822,8 @@
       "SessionCookie": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "planee_session"
+        "name": "__Host-planee_session",
+        "description": "Local development over HTTP uses planee_session."
       },
       "AgentBearer": {
         "type": "http",
@@ -11021,10 +11657,14 @@
             "properties": {
               "platform_admin": {
                 "type": "boolean"
+              },
+              "sso_connected": {
+                "type": "boolean"
               }
             },
             "required": [
-              "platform_admin"
+              "platform_admin",
+              "sso_connected"
             ]
           }
         ]
@@ -11758,12 +12398,17 @@
               "reactivate",
               "sign_out",
               "password_reset",
-              "delete_workspace"
+              "delete_workspace",
+              "public_address",
+              "sso_on",
+              "sso_off",
+              "trusted_proxies",
+              "settings_reset"
             ]
           },
           "subject": {
             "type": "string",
-            "description": "The account’s email address, or the name of a deleted workspace"
+            "description": "The account’s email address, the name of a deleted workspace, or the new value of a system setting"
           },
           "created_at": {
             "type": "string",
@@ -11776,6 +12421,82 @@
           "action",
           "subject",
           "created_at"
+        ]
+      },
+      "SystemSettings": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "installation_address": {
+            "type": "string"
+          },
+          "public_address": {
+            "type": "string"
+          },
+          "recent_sign_in": {
+            "type": "boolean",
+            "description": "Saving needs a sign-in from the last 15 minutes."
+          },
+          "trusted_proxies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sso": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "issuer": {
+                "type": "string"
+              },
+              "client_id": {
+                "type": "string"
+              },
+              "secret_saved": {
+                "type": "boolean",
+                "description": "A usable client secret is stored. The secret itself is never returned."
+              },
+              "key_available": {
+                "type": "boolean"
+              },
+              "redirect_url": {
+                "type": "string"
+              },
+              "logout_url": {
+                "type": "string"
+              },
+              "connected": {
+                "type": "integer"
+              },
+              "without_password": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "enabled",
+              "issuer",
+              "client_id",
+              "secret_saved",
+              "key_available",
+              "redirect_url",
+              "logout_url",
+              "connected",
+              "without_password"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "installation_address",
+          "public_address",
+          "recent_sign_in",
+          "trusted_proxies",
+          "sso"
         ]
       }
     },

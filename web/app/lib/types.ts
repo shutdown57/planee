@@ -1,8 +1,19 @@
 export interface User { id: string; email: string; name: string }
-export interface SessionUser extends User { platform_admin: boolean }
+export interface SessionUser extends User { platform_admin: boolean; sso_connected?: boolean }
 export interface Account extends SessionUser { suspended_at: string | null; last_sign_in_at: string | null; workspaces: string[] }
 export interface AccountPage { items: Account[]; next_after: string }
 export interface PlatformEvent { id: number; actor_name: string | null; action: string; subject: string; created_at: string }
+export interface SystemSettings {
+  version: number
+  installation_address: string
+  public_address: string
+  recent_sign_in: boolean
+  trusted_proxies: string[]
+  sso: {
+    enabled: boolean; issuer: string; client_id: string; secret_saved: boolean; key_available: boolean
+    redirect_url: string; logout_url: string; connected: number; without_password: number
+  }
+}
 export const projectAgentGrants = ['tasks', 'settings', 'chat', 'invitations', 'membership', 'audit'] as const
 export type ProjectAgentGrant = typeof projectAgentGrants[number]
 export interface Person extends User { role: string; kind?: 'human' | 'agent'; agent_grants?: ProjectAgentGrant[] | null }

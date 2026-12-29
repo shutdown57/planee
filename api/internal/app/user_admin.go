@@ -134,13 +134,13 @@ func (a *App) resetUserPassword(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	err = a.sendResetMail(email, token)
+	err = a.sendResetMail(c.Context(), email, token)
 	if err != nil {
 		slog.Warn("reset email could not be sent", "error", err)
 	}
 	result := fiber.Map{"email_sent": err == nil && a.config.SMTPAddress != ""}
 	if a.config.showLinks() {
-		result["reset_link"] = a.config.Origin + "/reset#" + token
+		result["reset_link"] = a.origin(c.Context()) + "/reset#" + token
 	}
 	return c.JSON(result)
 }

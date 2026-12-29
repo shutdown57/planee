@@ -188,6 +188,12 @@ export default {
             "text": "On Sign in, enter the email on your invitation and your password. After a session ends, sign in again. To leave a shared browser, open the account menu at the bottom of the sidebar and choose Sign out."
           },
           {
+            "text": "If your server offers company sign-in, select Continue with company account. When you are already signed in to another company service, Planee opens without asking. Choosing Sign out then signs you out of all company services."
+          },
+          {
+            "text": "If Planee says that an account already uses your email address, sign in with its password once. This connects your company account. You can also open Settings and select Connect company account, which is the way when the two accounts use different email addresses. Your password keeps working."
+          },
+          {
             "link": {
               "target": "/login",
               "label": "Open sign-in"
@@ -423,7 +429,7 @@ export default {
         ]
       },
       "restore": {
-        "title": "Archive and restore a task",
+        "title": "Archive, restore, or delete a task",
         "blocks": [
           {
             "steps": [
@@ -431,6 +437,9 @@ export default {
               "To restore it, open List, select Show archived, and clear any filters that hide the task.",
               "Open the task and select Restore task. Use Show active to find it again."
             ]
+          },
+          {
+            "text": "To remove a task for good, a project Manager opens it in the project, selects Delete task, and confirms with Delete permanently. Its comments, activity, and dependencies are deleted for everyone, and only a database backup can bring them back. The project’s Access history keeps the title and who deleted it."
           },
           {
             "link": {
@@ -832,6 +841,38 @@ export default {
           },
           {
             "text": "To add someone, select Invite people and choose a workspace. To give them their own, choose New workspace and enter its name. They create their account when they accept, and own the new workspace. If the link is lost or expires, open that workspace’s settings and select Resend in Pending invitations. Access history lists the latest 100 actions and who took them. Platform Admin accounts have no actions here. Manage them from the Planee host."
+          }
+        ]
+      },
+      "system": {
+        "title": "Change system settings",
+        "blocks": [
+          {
+            "steps": [
+              "As a Platform Admin, open the account menu at the bottom of the sidebar and select System settings. If Planee asks for it, select Sign in again.",
+              "Enter the Public address that people open, and select Save address. Open it with the link that appears to check that it works.",
+              "Select Allow sign-in with a company account. Register the Redirect address and the Back-channel logout address at the company sign-in service.",
+              "Enter the address of the sign-in service, the Client ID, and the Client secret it gives you. Select Check and save."
+            ]
+          },
+          {
+            "list": [
+              "Public address is used in invitations, emails, and company sign-in. The address Planee was installed with always keeps working.",
+              "Company sign-in is saved only after the sign-in service accepts your details. Turning it off signs out everyone who used it. Changing the service also disconnects all company accounts.",
+              "Proxy in front of Planee takes the address of a proxy such as nginx. Without it, everyone behind the proxy shares one sign-in limit."
+            ]
+          },
+          {
+            "text": "The client secret is stored encrypted and never shown again. Enter it again when you change the sign-in service or the Client ID. Changes apply within seconds and appear in User management → Access history."
+          },
+          {
+            "text": "If the settings keep people out, open Planee at its installation address and sign in with a password. An administrator of the server can also run sudo planee admin settings reset. It removes the public address and the proxies and turns company sign-in off."
+          },
+          {
+            "link": {
+              "target": "/system",
+              "label": "Open System settings"
+            }
           }
         ]
       },

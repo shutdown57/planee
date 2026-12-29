@@ -20,8 +20,9 @@ usage() {
     cat <<'EOF'
 Usage: sudo ./planee.sh COMMAND
 
-  deploy [IPV4]        Install Planee, or update it to the version in this bundle.
-                       The address is required the first time. Pass a new one to change it.
+  deploy [ADDRESS]     Install Planee, or update it to the version in this bundle.
+                       The address people open, an IPv4 address or a domain name without
+                       https://, is required the first time. Pass a new one to change it.
   backup               Save the database and the certificate authority.
   rollback [BACKUP]    Return to the version and data from before the last update,
                        or to a backup directory you name.
@@ -31,6 +32,7 @@ Usage: sudo ./planee.sh COMMAND
                          admin bootstrap -workspace "My team" -owner me@example.com
                          admin password-reset --email person@example.com
                          admin platform-admin grant --email me@example.com
+                         admin settings reset
 EOF
 }
 
@@ -39,6 +41,7 @@ compose() {
     local release=$1
     shift
     env -u PLANEE_IP -u POSTGRES_PASSWORD -u COMPOSE_FILE -u COMPOSE_PROFILES -u SMTP_ADDRESS -u SMTP_USER -u SMTP_PASSWORD -u MAIL_FROM \
+        -u SETTINGS_KEY \
         PLANEE_VERSION="$(<"$release/VERSION")" docker compose --project-name planee --env-file "$env_file" \
         --project-directory "$release" -f "$release/compose.yaml" -f "$release/compose.offline.yaml" "$@"
 }
@@ -47,7 +50,12 @@ current() { readlink -f "$root/current"; }
 setting() { sed -n "s/^$1=//p" "$env_file"; }
 postgres_major() { sed -n 's/^ *image: postgres:\([0-9]*\).*/\1/p' "$1/compose.yaml"; }
 
-valid_ip() {
+# Accepts an IPv4 address or a lowercase domain name.
+valid_address() {
+    if [[ $1 =~ [a-z] ]]; then
+        (( ${#1} <= 253 )) && [[ $1 =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$ ]]
+        return
+    fi
     [[ $1 =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
     local part
     for part in "${BASH_REMATCH[@]:1}"; do
@@ -193,16 +201,25 @@ prune() {
     done
 }
 
+settings_key_note='# Encrypts secrets saved on the System settings page. With another key, enter those secrets again.'
+random_key() { od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+
 write_env() {
-    local ip=$1 password=$2
+    local ip=$1 password=$2 key=$3
     if [[ -e $env_file ]]; then
         sed -i "s/^PLANEE_IP=.*/PLANEE_IP=$ip/" "$env_file"
+        # Installations from before the System settings page have no key yet.
+        [[ -n $(setting SETTINGS_KEY) ]] || printf '\n%s\nSETTINGS_KEY=%s\n' "$settings_key_note" "$key" >> "$env_file"
         return 0
     fi
     cat > "$env_file.new" <<EOF
+# The IPv4 address or domain name of this installation, which always works. To change it, run "sudo planee deploy NEW_ADDRESS".
+# Platform Admins can add a public address on the System settings page.
 PLANEE_IP=$ip
 # Set when the database was created. Changing it here does not change the database.
 POSTGRES_PASSWORD=$password
+$settings_key_note
+SETTINGS_KEY=$key
 
 # Optional mail server with STARTTLS. Put values that contain $ in single quotes. Run "sudo planee deploy" after changing these.
 # SMTP_ADDRESS=mail.example.com:587
@@ -223,8 +240,8 @@ deploy() {
         (cd "$here" && sha256sum --check --quiet --strict SHA256SUMS) || die 'The bundle is damaged. Copy it to the server again.'
     fi
     if [[ -z $ip && -e $env_file ]]; then ip=$(setting PLANEE_IP); fi
-    [[ -n $ip ]] || die 'Give the IPv4 address people will use: sudo ./planee.sh deploy 192.0.2.10'
-    valid_ip "$ip" || die "$ip is not an IPv4 address."
+    [[ -n $ip ]] || die 'Give the address people will use: sudo ./planee.sh deploy 192.0.2.10'
+    valid_address "$ip" || die "$ip is not an IPv4 address or a lowercase domain name."
 
     [[ $here == "$release" ]] || install_docker
     if [[ -e $root/current ]]; then
@@ -261,7 +278,7 @@ deploy() {
         backup=$(save update)
         printf '%s\n' "$backup" > "$journal"
     fi
-    write_env "$ip" "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    write_env "$ip" "$(random_key)" "$(random_key)"
     say "Starting Planee $version..."
     start "$release"
     if [[ -n $backup && $(<"$backup/VERSION") != "$version" ]]; then printf '%s\n' "$backup" > "$previous"; fi

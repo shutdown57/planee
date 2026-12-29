@@ -8,6 +8,7 @@ services:
   api:
     environment:
       PLANEE_DEV: "0"
+      SETTINGS_KEY: ${SETTINGS_KEY:?Set SETTINGS_KEY to the output of openssl rand -hex 32}
 
   migrate:
     environment:

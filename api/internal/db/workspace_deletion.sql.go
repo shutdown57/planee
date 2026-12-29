@@ -10,7 +10,7 @@ import (
 )
 
 const auditWorkspaceDeletion = `-- name: AuditWorkspaceDeletion :exec
-INSERT INTO platform_admin_events (user_id, action, actor_id, subject) VALUES ($1, 'delete_workspace', $1, $2::text)
+INSERT INTO platform_admin_events (user_id, action, actor_id, subject) VALUES ($1::text, 'delete_workspace', $1::text, $2::text)
 `
 
 type AuditWorkspaceDeletionParams struct {

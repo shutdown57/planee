@@ -27,7 +27,10 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-const sessionCookie = "planee_session"
+const (
+	sessionCookie  = "planee_session"
+	sessionSeconds = 7 * 24 * 60 * 60
+)
 
 func secret() string {
 	var random [32]byte
@@ -124,7 +127,7 @@ func (a *App) newPassword(ctx context.Context, password string) (string, error) 
 }
 
 func (a *App) authenticate(c fiber.Ctx) error {
-	raw := c.Cookies(sessionCookie)
+	raw := c.Cookies(a.cookieName(sessionCookie))
 	if len(raw) != 43 {
 		return problem(401, "signInRequired", "Sign in to continue")
 	}
@@ -141,9 +144,21 @@ func (a *App) authenticate(c fiber.Ctx) error {
 	return c.Next()
 }
 
+// cookieName adds the prefix that stops other sites under the same domain from setting this cookie. It needs HTTPS.
+func (a *App) cookieName(name string) string {
+	if a.config.Development {
+		return name
+	}
+	return "__Host-" + name
+}
+
 func (a *App) setCookie(c fiber.Ctx, value string, maxAge int) {
+	a.putCookie(c, sessionCookie, value, maxAge)
+}
+
+func (a *App) putCookie(c fiber.Ctx, name, value string, maxAge int) {
 	c.Cookie(&fiber.Cookie{
-		Name: sessionCookie, Value: value, Path: "/", Secure: !a.config.Development,
+		Name: a.cookieName(name), Value: value, Path: "/", Secure: !a.config.Development,
 		HTTPOnly: true, SameSite: "Lax", MaxAge: maxAge,
 	})
 }
@@ -197,15 +212,17 @@ func (a *App) login(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	a.setCookie(c, value, 7*24*60*60)
+	a.setCookie(c, value, sessionSeconds)
 	return c.JSON(signedIn)
 }
 
 func (a *App) me(c fiber.Ctx) error { return c.JSON(actor(c)) }
 
 func (a *App) logout(c fiber.Ctx) error {
+	var ended db.EndSessionRow
 	err := a.tx(c.Context(), func(q *db.Queries) error {
-		if err := q.DeleteSession(c.Context(), c.Locals("session").(string)); err != nil {
+		var err error
+		if ended, err = q.EndSession(c.Context(), c.Locals("session").(string)); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		return q.EnqueueEvent(c.Context(), "session")
@@ -215,6 +232,9 @@ func (a *App) logout(c fiber.Ctx) error {
 	}
 	a.wake.notify()
 	a.setCookie(c, "", -1)
+	if target := a.ssoLogoutURL(c.Context(), ended.SsoIDToken); target != "" {
+		return c.JSON(fiber.Map{"url": target})
+	}
 	return c.SendStatus(204)
 }
 
@@ -235,7 +255,9 @@ func (a *App) forgot(c fiber.Ctx) error {
 		return c.SendStatus(204)
 	}
 	user, err := a.q.UserByEmail(c.Context(), email)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && user.SuspendedAt.Valid) {
+	// People who only use the company account stay without a password, so losing that account ends their access.
+	ssoOnly := user.SsoSubject != nil && user.PasswordHash == ""
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (user.SuspendedAt.Valid || ssoOnly)) {
 		return c.SendStatus(204)
 	}
 	if err != nil {
@@ -245,14 +267,14 @@ func (a *App) forgot(c fiber.Ctx) error {
 	if err := a.q.CreatePasswordReset(c.Context(), db.CreatePasswordResetParams{TokenHash: digest(value), UserID: user.ID}); err != nil {
 		return err
 	}
-	if err := a.sendResetMail(user.Email, value); err != nil {
+	if err := a.sendResetMail(c.Context(), user.Email, value); err != nil {
 		slog.Warn("reset email could not be sent", "error", err)
 	}
 	return c.SendStatus(204)
 }
 
-func (a *App) sendResetMail(email, token string) error {
-	return a.sendMail(email, "Reset your Planee password", "بازنشانی گذرواژهٔ Planee", "/reset#"+token)
+func (a *App) sendResetMail(ctx context.Context, email, token string) error {
+	return a.sendMail(ctx, email, "Reset your Planee password", "بازنشانی گذرواژهٔ Planee", "/reset#"+token)
 }
 
 // PasswordResetLink is called by the operator CLI, for people who cannot receive a reset email.
@@ -275,7 +297,7 @@ func (a *App) PasswordResetLink(ctx context.Context, email string) (string, erro
 	if err := a.q.CreatePasswordReset(ctx, db.CreatePasswordResetParams{TokenHash: digest(value), UserID: user.ID}); err != nil {
 		return "", err
 	}
-	return a.config.Origin + "/reset#" + value, nil
+	return a.origin(ctx) + "/reset#" + value, nil
 }
 
 func (a *App) reset(c fiber.Ctx) error {
@@ -318,11 +340,11 @@ func (a *App) reset(c fiber.Ctx) error {
 	return c.SendStatus(204)
 }
 
-func (a *App) sendMail(to, subject, persianSubject, path string) error {
+func (a *App) sendMail(ctx context.Context, to, subject, persianSubject, path string) error {
 	if a.config.SMTPAddress == "" {
 		// Links are credentials, so production never logs them. Callers show them instead.
 		if a.config.Development {
-			slog.Info("development email", "to", to, "subject", subject, "url", a.config.Origin+path)
+			slog.Info("development email", "to", to, "subject", subject, "url", a.origin(ctx)+path)
 		}
 		return nil
 	}
@@ -375,7 +397,7 @@ func (a *App) sendMail(to, subject, persianSubject, path string) error {
 		return err
 	}
 	body := quotedprintable.NewWriter(data)
-	if _, err := fmt.Fprintf(body, "Open this link to continue in Planee.\r\nبرای ادامه در Planee، این پیوند را باز کنید.\r\n\r\n%s\r\n", a.config.Origin+path); err != nil {
+	if _, err := fmt.Fprintf(body, "Open this link to continue in Planee.\r\nبرای ادامه در Planee، این پیوند را باز کنید.\r\n\r\n%s\r\n", a.origin(ctx)+path); err != nil {
 		return err
 	}
 	if err := body.Close(); err != nil {
@@ -407,9 +429,9 @@ func (a *App) Bootstrap(ctx context.Context, name, email string) (string, error)
 		return "", err
 	}
 	path := "/invite#" + token
-	err = a.sendMail(email, "Set up your Planee workspace", "راه‌اندازی فضای کاری Planee", path)
+	err = a.sendMail(ctx, email, "Set up your Planee workspace", "راه‌اندازی فضای کاری Planee", path)
 	if !a.config.showLinks() {
 		return "", err
 	}
-	return a.config.Origin + path, err
+	return a.origin(ctx) + path, err
 }

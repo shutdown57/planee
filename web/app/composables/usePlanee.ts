@@ -46,6 +46,7 @@ export function usePlanee() {
   const sessionLoad = useState('planee-session-load', () => 0)
   const issue = useState('planee-issue', () => '')
   const connection = useState<'connecting' | 'online' | 'offline'>('planee-events', () => 'connecting')
+  const leaving = useState('planee-leaving', () => false)
   const projectVersion = useState('planee-project-version', () => 0)
   const selection = useState<WorkspaceSelection | null>(workspaceStorageKey, () => null)
   const route = useRoute()
@@ -100,5 +101,17 @@ export function usePlanee() {
     } finally { if (attempt === sessionLoad.value) ready.value = true }
   }
 
-  return { user, workspaces, notifications, ready, issue, connection, projectVersion, workspace, unread, syncWorkspace, loadWorkspaces, loadSession }
+  // Loads a new page, so nothing of this person stays in memory. A company account is signed out at its own service too.
+  async function signOut(next = '/login?local=1') {
+    leaving.value = true
+    try {
+      const result = await api<{ url: string } | undefined>('/auth/logout', { method: 'POST' })
+      window.location.assign(result?.url || next)
+    } catch (error) {
+      leaving.value = false
+      throw error
+    }
+  }
+
+  return { user, workspaces, notifications, ready, issue, connection, leaving, projectVersion, workspace, unread, syncWorkspace, loadWorkspaces, loadSession, signOut }
 }
