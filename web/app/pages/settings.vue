@@ -2,9 +2,10 @@
 import { Alert, AlertDescription } from '~/components/ui/alert'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent, CardHeader } from '~/components/ui/card'
-import { Building2, CalendarDays, Languages, Monitor } from '@lucide/vue'
+import { Building2, CalendarDays, Languages, Monitor, PanelsTopLeft } from '@lucide/vue'
 import { Label } from '~/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 
 const colorMode = useColorMode()
 const { locale, locales, changing, failed, change } = useLanguagePreference()
@@ -15,7 +16,29 @@ const calendars = [
   { value: 'persian', label: 'account.calendarJalali' },
 ] as const
 const route = useRoute()
-const { user } = usePlanee()
+const { user, workspaces, syncWorkspace } = usePlanee()
+const automatic = 'automatic'
+const savingDefault = ref(false)
+const defaultError = ref('')
+// A default that was deleted or is no longer accessible has no effect, so it shows as Automatic.
+const defaultWorkspace = computed(() => workspaces.value.find(item => item.id === user.value?.default_workspace_id))
+
+async function setDefaultWorkspace(value: unknown) {
+  const account = user.value
+  if (!account || savingDefault.value || typeof value !== 'string') return
+  const id = value === automatic ? null : value
+  savingDefault.value = true
+  defaultError.value = ''
+  try {
+    await api('/default-workspace', { method: 'PUT', body: { workspace_id: id } })
+    // Changes the account in place, because a new object reconnects live updates.
+    account.default_workspace_id = id
+    // A tab without a workspace uses the default now.
+    syncWorkspace(undefined)
+  } catch (cause) { defaultError.value = errorKey(cause) }
+  finally { savingDefault.value = false }
+}
+
 const { enabled: companyEnabled, load, open } = useCompanyAccount()
 const connecting = ref(false)
 const companyError = ref(route.query.sso && route.query.sso !== 'connected' ? problemKey(route.query.sso) : '')
@@ -56,6 +79,22 @@ onMounted(() => {
       <ContextHelp topic="account" section="settings" />
     </div>
     <div class="preferences-list space-y-4">
+      <Card v-if="workspaces.length > 1" as="section" class="preference-section" aria-labelledby="default-workspace-label">
+        <CardHeader class="gap-2 px-0">
+          <h2 id="default-workspace-label" class="preference-heading"><PanelsTopLeft :size="18" aria-hidden="true" /> {{ $t('account.defaultWorkspace') }}</h2>
+          <p id="default-workspace-description" class="max-w-prose text-sm text-muted-foreground">{{ $t('account.defaultWorkspaceDescription') }}</p>
+        </CardHeader>
+        <CardContent class="min-w-0 space-y-3 px-0">
+          <Select :model-value="defaultWorkspace?.id ?? automatic" @update:model-value="setDefaultWorkspace">
+            <SelectTrigger class="min-h-11 w-full" :aria-busy="savingDefault" aria-labelledby="default-workspace-label" aria-describedby="default-workspace-description"><SelectValue class="min-w-0"><span class="truncate" dir="auto">{{ defaultWorkspace?.name ?? $t('account.defaultWorkspaceAutomatic') }}</span></SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="automatic">{{ $t('account.defaultWorkspaceAutomatic') }}</SelectItem>
+              <SelectItem v-for="item in workspaces" :key="item.id" :value="item.id"><bdi>{{ item.name }}</bdi></SelectItem>
+            </SelectContent>
+          </Select>
+          <FeedbackAlert v-if="defaultError">{{ $t(defaultError, $t('errors.generic')) }}</FeedbackAlert>
+        </CardContent>
+      </Card>
       <Card as="section" class="preference-section">
         <CardHeader class="gap-2 px-0">
           <h2 id="appearance-label" class="preference-heading"><Monitor :size="18" aria-hidden="true" /> {{ $t('account.appearance') }}</h2>

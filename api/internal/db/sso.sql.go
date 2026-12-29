@@ -108,7 +108,7 @@ func (q *Queries) DeleteUserSSOSessions(ctx context.Context, userID string) erro
 }
 
 const lockUserBySSOSubject = `-- name: LockUserBySSOSubject :one
-SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject FROM users WHERE sso_subject = $1::text AND kind = 'human' FOR UPDATE
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject, default_workspace_id FROM users WHERE sso_subject = $1::text AND kind = 'human' FOR UPDATE
 `
 
 func (q *Queries) LockUserBySSOSubject(ctx context.Context, subject string) (User, error) {
@@ -124,6 +124,7 @@ func (q *Queries) LockUserBySSOSubject(ctx context.Context, subject string) (Use
 		&i.SuspendedAt,
 		&i.LastSignInAt,
 		&i.SsoSubject,
+		&i.DefaultWorkspaceID,
 	)
 	return i, err
 }

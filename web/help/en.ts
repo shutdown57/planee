@@ -163,7 +163,8 @@ export default {
       "certificate",
       "not secure",
       "HTTPS warning",
-      "root CA"
+      "root CA",
+      "default workspace"
     ],
     "sections": {
       "join": {
@@ -217,10 +218,13 @@ export default {
         ]
       },
       "settings": {
-        "title": "Language, appearance, and calendar",
+        "title": "Default workspace, language, appearance, and calendar",
         "blocks": [
           {
-            "text": "Choose English or فارسی in the language menu or open Settings from the account menu. In Settings, choose a theme and select Gregorian, Jalali, or Follow language for your calendar. These choices are saved in this browser. The calendar applies to dates across Planee, including Workspace activity on the Projects page. Persian uses right-to-left text and Persian numerals. Both languages read and edit the same records."
+            "text": "Choose English or فارسی in the language menu or open Settings from the account menu. In Settings, choose a theme and select Gregorian, Jalali, or Follow language for your calendar. These three choices are saved in this browser. The calendar applies to dates across Planee, including Workspace activity on the Projects page. Persian uses right-to-left text and Persian numerals. Both languages read and edit the same records."
+          },
+          {
+            "text": "If you have more than one workspace, choose a Default workspace in Settings. It opens when you sign in or open Planee in a new tab, and it is saved in your account for every browser. A tab that already shows a workspace stays there, and links open the workspace they belong to. With Automatic, or if you lose access to your default, Planee opens the first workspace by name that you belong to."
           }
         ]
       },
@@ -298,7 +302,7 @@ export default {
         "title": "Switch workspaces and create a project",
         "blocks": [
           {
-            "text": "Use the workspace switcher in the sidebar to change context. Projects lists the projects you can access in that workspace, including archived entries. To make your own, open the switcher and select New workspace. You own it, so you can create projects and invite people. If Planee shows Your workspaces with no entries, accept a workspace invitation or select New workspace. If the workspace is present but a project is missing, ask its manager to check your project membership."
+            "text": "Use the workspace switcher in the sidebar to change context. Projects lists the projects you can access in that workspace, including archived entries. To choose which one opens when you sign in, open Settings from the account menu and set Default workspace. To make your own, open the switcher and select New workspace. You own it, so you can create projects and invite people. If Planee shows Your workspaces with no entries, accept a workspace invitation or select New workspace. If the workspace is present but a project is missing, ask its manager to check your project membership."
           },
           {
             "text": "Workspace activity on the Projects page shows task changes and comments from people and agents in the projects you can access over the past year. Focus, hover over, or tap a day to see the combined total and separate counts for people and agents. The chart follows your browser’s local time zone and your calendar setting."

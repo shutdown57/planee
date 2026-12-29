@@ -71,7 +71,8 @@ export function usePlanee() {
       } catch { remembered = null }
     }
     const accessible = (id: unknown) => workspaces.value.some(item => item.id === id)
-    const previous = remembered?.userId === userId && accessible(remembered.workspaceId) ? remembered.workspaceId : null
+    const fallback = user.value?.default_workspace_id && accessible(user.value.default_workspace_id) ? user.value.default_workspace_id : null
+    const previous = remembered?.userId === userId && accessible(remembered.workspaceId) ? remembered.workspaceId : fallback
     const workspaceId = typeof routeWorkspace === 'string' && accessible(routeWorkspace) ? routeWorkspace : previous
     if (selection.value?.userId === userId && selection.value.workspaceId === workspaceId) return
     selection.value = { userId, workspaceId }

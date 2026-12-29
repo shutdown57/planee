@@ -1,5 +1,5 @@
 export interface User { id: string; email: string; name: string }
-export interface SessionUser extends User { platform_admin: boolean; sso_connected?: boolean }
+export interface SessionUser extends User { platform_admin: boolean; sso_connected?: boolean; default_workspace_id?: string | null }
 export interface Account extends SessionUser { suspended_at: string | null; last_sign_in_at: string | null; workspaces: string[] }
 export interface AccountPage { items: Account[]; next_after: string }
 export interface PlatformEvent { id: number; actor_name: string | null; action: string; subject: string; created_at: string }

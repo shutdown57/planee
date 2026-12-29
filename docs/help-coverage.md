@@ -13,6 +13,7 @@ All articles, article data, and downloads require a valid Planee session. Sign-i
 | Accept workspace and project invitations, handle existing or wrong accounts, replace invalid links | `web/app/pages/invite.vue`, `api/internal/app/members.go` | [Join](/help/account#join) | Help, Workspace, Auth integration |
 | Request a reset, handle delayed mail, replace a used or expired link, choose a new password | `web/app/pages/reset.vue`, `web/app/pages/login.vue`, `api/internal/app/auth.go` | [Password reset](/help/account#reset) | Help, Auth integration |
 | Switch language, appearance, and calendar, and retain browser preferences | `web/app/pages/settings.vue`, `web/app/components/LanguageSwitcher.vue` | [Settings](/help/account#settings) | Settings, Localization |
+| Choose the workspace that opens after sign-in, and recover when it is deleted or access is lost | `web/app/pages/settings.vue`, `web/app/composables/usePlanee.ts`, `api/internal/app/members.go` | [Settings](/help/account#settings), [Workspace](/help/projects#workspace) | Settings, Default workspace integration |
 | Download the certificate of a server without a public one, check it, and trust it on Windows and Linux | `web/app/pages/help/[[topic]].vue`, `web/help/commands.ts`, `docs/offline.md` | [Certificate](/help/account#certificate) | Help |
 | Select or create a workspace, or recover from empty workspace or project access | `web/app/pages/index.vue`, `web/app/layouts/default.vue`, `web/app/pages/w/[workspace]/index.vue` | [Workspace](/help/projects#workspace), [Join](/help/account#join), [Missing access](/help/permissions#missing) | Workspace, My Tasks, Platform Admin |
 | View daily human and agent task activity in accessible workspace projects | `web/app/components/WorkspaceActivity.vue`, `api/queries/activity.sql` | [Workspace](/help/projects#workspace) | Workspace activity |
@@ -50,6 +51,7 @@ The OpenAPI download supplies exact methods, schemas, limits, and errors. Group 
 | --- | --- |
 | [Sign-in](/help/account#sign-in) and [password reset](/help/account#reset) | `login` `logout` `me` `forgot` `reset` `ssoStatus` `ssoLogin` `ssoConnect` `ssoCallback` `ssoBackchannelLogout` |
 | [Accept an invitation](/help/account#join) | `inviteInfo` `acceptInvite` |
+| [Settings](/help/account#settings) | `setDefaultWorkspace` |
 | [Workspaces and projects](/help/projects#workspace) and [project settings](/help/projects#archive) | `workspaces` `createWorkspace` `projects` `createProject` `project` `updateProject` `projectRevision` |
 | [Workspace activity](/help/projects#workspace) | `workspaceActivity`, `workspaceMyActivity` (personal activity API) |
 | [My Tasks](/help/find-work#my-tasks), [search](/help/find-work#search), and [aging](/help/projects#aging) | `myTasks` `workspaceMyTasks` `search` `agingWork` |

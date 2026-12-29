@@ -105,6 +105,26 @@ test('workspace settings work for every role', async ({ page: owner, browser, ba
     await expect(platform.getByRole('main').getByRole('alert')).toHaveText('Not found')
   })
 
+  await test.step('a platform admin signs in to their own workspace, or to the default they choose', async () => {
+    const signInAgain = async () => {
+      await platform.getByRole('button', { name: 'Pat Platform' }).click()
+      await platform.getByRole('menuitem', { name: 'Sign out' }).click()
+      await platform.getByLabel('Email', { exact: true }).fill(platformEmail!)
+      await platform.getByLabel('Password', { exact: true }).fill(password)
+      await platform.getByRole('button', { name: 'Sign in', exact: true }).click()
+    }
+    await platform.goto(settings)
+    await signInAgain()
+    // The other workspace is first by name, but they do not belong to it.
+    await expect(platform.getByRole('button', { name: 'Platform admin browser test', exact: true })).toBeVisible()
+    await platform.goto('/settings')
+    await platform.getByRole('combobox', { name: 'Default workspace' }).click()
+    await platform.getByRole('option', { name: 'Admin panel test', exact: true }).click()
+    await expect(platform.getByRole('combobox', { name: 'Default workspace' })).toHaveText('Admin panel test')
+    await signInAgain()
+    await expect(platform).toHaveURL(url => url.pathname === workspace)
+  })
+
   await test.step('ownership moves and the former owner keeps only admin controls', async () => {
     await owner.goto(settings)
     await row(owner, 'Ada Admin').getByRole('button', { name: 'Transfer ownership?' }).click()

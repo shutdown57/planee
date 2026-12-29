@@ -401,7 +401,7 @@ func (q *Queries) LockInvite(ctx context.Context, tokenHash string) (Invitation,
 }
 
 const lockUserByEmail = `-- name: LockUserByEmail :one
-SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject FROM users WHERE email = $1 AND kind = 'human' FOR UPDATE
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject, default_workspace_id FROM users WHERE email = $1 AND kind = 'human' FOR UPDATE
 `
 
 func (q *Queries) LockUserByEmail(ctx context.Context, email string) (User, error) {
@@ -417,6 +417,7 @@ func (q *Queries) LockUserByEmail(ctx context.Context, email string) (User, erro
 		&i.SuspendedAt,
 		&i.LastSignInAt,
 		&i.SsoSubject,
+		&i.DefaultWorkspaceID,
 	)
 	return i, err
 }
@@ -437,7 +438,7 @@ SELECT w.id, w.name, m.role
 FROM workspaces w
 LEFT JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = $1
 WHERE m.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = $1)
-ORDER BY w.name, w.id
+ORDER BY (m.user_id IS NULL), w.name, w.id
 `
 
 type MyWorkspacesRow struct {
@@ -642,17 +643,18 @@ func (q *Queries) RotateInvite(ctx context.Context, arg RotateInviteParams) (int
 const sessionUser = `-- name: SessionUser :one
 SELECT u.id, u.email, u.name,
 EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin,
-(u.sso_subject IS NOT NULL)::boolean AS sso_connected
+(u.sso_subject IS NOT NULL)::boolean AS sso_connected, u.default_workspace_id
 FROM users u JOIN sessions s ON s.user_id = u.id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.kind = 'human' AND u.suspended_at IS NULL
 `
 
 type SessionUserRow struct {
-	ID            string `json:"id"`
-	Email         string `json:"email"`
-	Name          string `json:"name"`
-	PlatformAdmin bool   `json:"platform_admin"`
-	SsoConnected  bool   `json:"sso_connected"`
+	ID                 string  `json:"id"`
+	Email              string  `json:"email"`
+	Name               string  `json:"name"`
+	PlatformAdmin      bool    `json:"platform_admin"`
+	SsoConnected       bool    `json:"sso_connected"`
+	DefaultWorkspaceID *string `json:"default_workspace_id"`
 }
 
 func (q *Queries) SessionUser(ctx context.Context, tokenHash string) (SessionUserRow, error) {
@@ -664,8 +666,23 @@ func (q *Queries) SessionUser(ctx context.Context, tokenHash string) (SessionUse
 		&i.Name,
 		&i.PlatformAdmin,
 		&i.SsoConnected,
+		&i.DefaultWorkspaceID,
 	)
 	return i, err
+}
+
+const setDefaultWorkspace = `-- name: SetDefaultWorkspace :exec
+UPDATE users SET default_workspace_id = $2 WHERE id = $1
+`
+
+type SetDefaultWorkspaceParams struct {
+	ID                 string  `json:"id"`
+	DefaultWorkspaceID *string `json:"default_workspace_id"`
+}
+
+func (q *Queries) SetDefaultWorkspace(ctx context.Context, arg SetDefaultWorkspaceParams) error {
+	_, err := q.db.Exec(ctx, setDefaultWorkspace, arg.ID, arg.DefaultWorkspaceID)
+	return err
 }
 
 const setPassword = `-- name: SetPassword :one
@@ -739,7 +756,7 @@ func (q *Queries) UpdateWorkspaceName(ctx context.Context, arg UpdateWorkspaceNa
 }
 
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject FROM users WHERE email = $1 AND kind = 'human'
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject, default_workspace_id FROM users WHERE email = $1 AND kind = 'human'
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -755,6 +772,7 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.SuspendedAt,
 		&i.LastSignInAt,
 		&i.SsoSubject,
+		&i.DefaultWorkspaceID,
 	)
 	return i, err
 }

@@ -5,7 +5,7 @@ SELECT * FROM users WHERE email = $1 AND kind = 'human';
 -- name: SessionUser :one
 SELECT u.id, u.email, u.name,
 EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = u.id) AS platform_admin,
-(u.sso_subject IS NOT NULL)::boolean AS sso_connected
+(u.sso_subject IS NOT NULL)::boolean AS sso_connected, u.default_workspace_id
 FROM users u JOIN sessions s ON s.user_id = u.id
 WHERE s.token_hash = $1 AND s.expires_at > now() AND u.kind = 'human' AND u.suspended_at IS NULL;
 -- name: CreateSession :exec
@@ -34,7 +34,9 @@ SELECT w.id, w.name, m.role
 FROM workspaces w
 LEFT JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = sqlc.arg(user_id)
 WHERE m.user_id IS NOT NULL OR EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = sqlc.arg(user_id))
-ORDER BY w.name, w.id;
+ORDER BY (m.user_id IS NULL), w.name, w.id;
+-- name: SetDefaultWorkspace :exec
+UPDATE users SET default_workspace_id = $2 WHERE id = $1;
 -- name: WorkspaceAccess :one
 SELECT m.role, EXISTS (SELECT 1 FROM platform_admins a WHERE a.user_id = sqlc.arg(user_id)) AS platform_admin
 FROM workspaces w

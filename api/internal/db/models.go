@@ -215,15 +215,16 @@ type TaskStatusHistory struct {
 }
 
 type User struct {
-	ID           string             `json:"id"`
-	Email        string             `json:"email"`
-	Name         string             `json:"name"`
-	PasswordHash string             `json:"password_hash"`
-	EventCounter int64              `json:"event_counter"`
-	Kind         string             `json:"kind"`
-	SuspendedAt  pgtype.Timestamptz `json:"suspended_at"`
-	LastSignInAt pgtype.Timestamptz `json:"last_sign_in_at"`
-	SsoSubject   *string            `json:"sso_subject"`
+	ID                 string             `json:"id"`
+	Email              string             `json:"email"`
+	Name               string             `json:"name"`
+	PasswordHash       string             `json:"password_hash"`
+	EventCounter       int64              `json:"event_counter"`
+	Kind               string             `json:"kind"`
+	SuspendedAt        pgtype.Timestamptz `json:"suspended_at"`
+	LastSignInAt       pgtype.Timestamptz `json:"last_sign_in_at"`
+	SsoSubject         *string            `json:"sso_subject"`
+	DefaultWorkspaceID *string            `json:"default_workspace_id"`
 }
 
 type Workspace struct {

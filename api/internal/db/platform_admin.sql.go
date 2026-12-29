@@ -116,7 +116,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 }
 
 const lockUserByID = `-- name: LockUserByID :one
-SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject FROM users WHERE id = $1 AND kind = 'human' FOR UPDATE
+SELECT id, email, name, password_hash, event_counter, kind, suspended_at, last_sign_in_at, sso_subject, default_workspace_id FROM users WHERE id = $1 AND kind = 'human' FOR UPDATE
 `
 
 func (q *Queries) LockUserByID(ctx context.Context, id string) (User, error) {
@@ -132,6 +132,7 @@ func (q *Queries) LockUserByID(ctx context.Context, id string) (User, error) {
 		&i.SuspendedAt,
 		&i.LastSignInAt,
 		&i.SsoSubject,
+		&i.DefaultWorkspaceID,
 	)
 	return i, err
 }

@@ -1421,6 +1421,64 @@
         }
       }
     },
+    "/default-workspace": {
+      "put": {
+        "operationId": "setDefaultWorkspace",
+        "summary": "Choose the workspace that opens after signing in",
+        "tags": [
+          "Account"
+        ],
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspace_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A workspace you can open. Null lets Planee choose."
+                  }
+                },
+                "required": [
+                  "workspace_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/my-tasks": {
       "get": {
         "operationId": "myTasks",
@@ -11660,11 +11718,19 @@
               },
               "sso_connected": {
                 "type": "boolean"
+              },
+              "default_workspace_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Workspace to open after signing in. The person may no longer have access to it."
               }
             },
             "required": [
               "platform_admin",
-              "sso_connected"
+              "sso_connected",
+              "default_workspace_id"
             ]
           }
         ]

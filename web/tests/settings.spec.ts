@@ -137,3 +137,84 @@ test('a failed language download keeps the current language and preference', asy
   await languages.getByRole('radio', { name: 'فارسی' }).click()
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
 })
+
+test('the default workspace opens in new tabs and survives failures and lost access', async ({ page, context }) => {
+  const own = { id: 'own', name: 'My workspace', role: 'owner' }
+  const other = { id: 'other', name: 'Another team', role: null }
+  let items = [own, other]
+  let saved: string | null = null
+  let failing = true
+  const sent: unknown[] = []
+  await context.route('**/api/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname.replace('/api/v1', '')
+    if (path === '/auth/me') return route.fulfill({ json: { id: 'test-user', name: 'Taylor Owner', email: 'taylor@example.test', platform_admin: true, default_workspace_id: saved } })
+    if (path === '/workspaces') return route.fulfill({ json: items })
+    if (path === '/default-workspace' && route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as { workspace_id: string | null }
+      sent.push(body)
+      if (failing) return route.fulfill({ status: 503, json: { code: 'databaseUnavailable' } })
+      saved = body.workspace_id
+      return route.fulfill({ status: 204 })
+    }
+    if (path === '/notifications') return route.fulfill({ json: { items: [], cursor: 0, next_before: 0 } })
+    if (path === '/events') return route.fulfill({ contentType: 'text/event-stream', body: 'event: ready\ndata: {}\n\n' })
+    return route.fulfill({ json: [] })
+  })
+  const opens = async (path: string, name: string, url: RegExp) => {
+    const tab = await context.newPage()
+    await tab.goto(path)
+    await expect(tab).toHaveURL(url)
+    await expect(tab.getByRole('button', { name, exact: true })).toBeVisible()
+    return tab
+  }
+
+  await page.goto('/settings')
+  const choice = page.getByRole('combobox', { name: 'Default workspace' })
+  await expect(choice).toHaveText('Automatic')
+  const pick = async (name: string) => {
+    await choice.click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await pick('Another team')
+  await expect(page.getByRole('alert')).toHaveText('Database unavailable')
+  await expect(choice).toHaveText('Automatic')
+  failing = false
+  await pick('Another team')
+  await expect(choice).toHaveText('Another team')
+  await expect(choice).toBeFocused()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // This tab had no workspace yet, so it uses the new default.
+  await expect(page.getByRole('button', { name: 'Another team', exact: true })).toBeVisible()
+  expect((await new AxeBuilder({ page }).withTags(wcagTags).analyze()).violations).toEqual([])
+
+  await (await opens('/inbox', 'Another team', /\/inbox$/)).close()
+  const tab = await opens('/', 'Another team', /\/w\/other$/)
+  // A workspace that is already open in the tab wins over the default.
+  await tab.goto('/w/own')
+  await expect(tab.getByRole('button', { name: 'My workspace', exact: true })).toBeVisible()
+  await tab.goto('/')
+  await expect(tab).toHaveURL(/\/w\/own$/)
+  await tab.close()
+
+  await pick('Automatic')
+  await expect(choice).toHaveText('Automatic')
+  expect(sent).toEqual([{ workspace_id: 'other' }, { workspace_id: 'other' }, { workspace_id: null }])
+  await (await opens('/', 'My workspace', /\/w\/own$/)).close()
+
+  await pick('Another team')
+  await expect(choice).toHaveText('Another team')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('radio', { name: 'فارسی', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'فضای کاری پیش‌فرض' })).toHaveText('Another team')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  expect((await new AxeBuilder({ page }).withTags(wcagTags).analyze()).violations).toEqual([])
+  await page.getByRole('radio', { name: 'English', exact: true }).click()
+  await expect(choice).toBeVisible()
+
+  // Without access to the default, the person's own workspace opens and there is nothing left to choose.
+  items = [own]
+  const fallback = await opens('/', 'My workspace', /\/w\/own$/)
+  await fallback.goto('/settings')
+  await expect(fallback.getByRole('radiogroup')).toHaveCount(3)
+  await expect(fallback.getByRole('combobox')).toHaveCount(0)
+})

@@ -165,6 +165,7 @@ func (a *App) HTTP() *fiber.App {
 	secured := api.Group("", a.authenticate)
 	secured.Get("/workspaces", a.workspaces)
 	secured.Post("/workspaces", a.createWorkspace)
+	secured.Put("/default-workspace", a.setDefaultWorkspace)
 	secured.Get("/my-tasks", a.myTasks)
 	secured.Get("/notifications", a.notifications)
 	secured.Post("/notifications/:sequence/read", a.readNotification)

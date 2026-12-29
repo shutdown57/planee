@@ -21,6 +21,29 @@ func (a *App) workspaces(c fiber.Ctx) error {
 	return c.JSON(items)
 }
 
+// setDefaultWorkspace saves which workspace opens after signing in. Null lets Planee choose.
+func (a *App) setDefaultWorkspace(c fiber.Ctx) error {
+	var form struct {
+		WorkspaceID *string `json:"workspace_id"`
+	}
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	ctx, uid := c.Context(), actor(c).ID
+	err := a.tx(ctx, func(q *db.Queries) error {
+		if form.WorkspaceID != nil {
+			if _, err := a.role(ctx, q, uid, *form.WorkspaceID, "", "read"); err != nil {
+				return err
+			}
+		}
+		return q.SetDefaultWorkspace(ctx, db.SetDefaultWorkspaceParams{ID: uid, DefaultWorkspaceID: form.WorkspaceID})
+	})
+	if err != nil {
+		return err
+	}
+	return c.SendStatus(204)
+}
+
 func (a *App) workspacePeople(c fiber.Ctx) error {
 	if _, err := a.require(c, "read"); err != nil {
 		return err
