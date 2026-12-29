@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { CircleHelp, Bell, CheckSquare, ChevronsUpDown, FolderKanban, ListTodo, MessageSquare, PanelsTopLeft, Search, Settings2 } from '@lucide/vue'
+import { CircleHelp, Bell, CheckSquare, ChevronsUpDown, FolderKanban, ListTodo, MessageSquare, PanelsTopLeft, Plus, Search, Settings2 } from '@lucide/vue'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '~/components/ui/sidebar'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '~/components/ui/dropdown-menu'
 import { Separator } from '~/components/ui/separator'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -14,6 +14,7 @@ const route = useRoute()
 const { workspace, workspaces, user, unread, projectVersion } = usePlanee()
 const projects = ref<Project[]>([])
 const searchOpen = ref(false)
+const creatingWorkspace = ref(false)
 const query = ref('')
 const results = ref<Task[]>([])
 const searchError = ref('')
@@ -77,17 +78,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', keyboard))
   <SidebarProvider v-if="user" class="workspace-canvas">
     <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-3 focus:z-30 focus:rounded-lg focus:bg-card focus:p-3">{{ $t('help.skip') }}</a>
     <SidebarCloseOnNavigation />
+    <NewWorkspaceDialog v-model:open="creatingWorkspace" />
     <Sidebar :side="localeProperties.dir === 'rtl' ? 'right' : 'left'" collapsible="offcanvas">
       <SidebarHeader class="gap-4 border-b border-sidebar-border px-4 pb-4 pt-5">
         <NuxtLink to="/" class="brand flex items-center gap-2.5 px-1">
           <span class="brand-mark"><PanelsTopLeft :size="18" aria-hidden="true" /></span> Planee
         </NuxtLink>
-        <DropdownMenu v-if="workspaces.length">
+        <DropdownMenu v-if="workspaces.length" :modal="false">
           <DropdownMenuTrigger as-child>
             <Button variant="outline" class="min-h-11 w-full justify-between font-medium"><span class="truncate"><bdi>{{ workspace?.name ?? $t('ui.selectWorkspace') }}</bdi></span><ChevronsUpDown :size="14" aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem v-for="item in workspaces" :key="item.id" as-child><NuxtLink :to="'/w/' + item.id" :aria-current="item.id === workspace?.id ? 'true' : undefined"><bdi>{{ item.name }}</bdi></NuxtLink></DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem @select="creatingWorkspace = true"><Plus aria-hidden="true" /> {{ $t('ui.newWorkspace') }}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarHeader>

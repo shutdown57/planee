@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"planee/api/internal/db"
 
@@ -65,8 +66,8 @@ func (a *App) createAgent(c fiber.Ctx) error {
 		return err
 	}
 	form.Name = strings.TrimSpace(form.Name)
-	if form.Name == "" || len(form.Name) > 120 {
-		return problem(422, "agentName", "Enter an agent name up to 120 bytes")
+	if form.Name == "" || utf8.RuneCountInString(form.Name) > 120 {
+		return problem(422, "agentName", "Enter an agent name up to 120 characters")
 	}
 	id, wid := newID(), workspace(c)
 	err := a.agentAdmin(c, func(ctx context.Context, q *db.Queries) error {

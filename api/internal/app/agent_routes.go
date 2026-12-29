@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"planee/api/internal/agentapi"
 	"planee/api/internal/db"
@@ -162,7 +163,7 @@ func (a *App) agentTasks(c fiber.Ctx) error {
 	}
 	archive, status, assignee, search := c.Query("archive", "active"), c.Query("status"), c.Query("assignee_id"), strings.TrimSpace(c.Query("q"))
 	if !slices.Contains([]string{"active", "archived", "all"}, archive) || (status != "" && !slices.Contains(statuses, status)) ||
-		(assignee != "" && assignee != "unassigned" && !planeeIDPattern.MatchString(assignee)) || len(search) > 120 {
+		(assignee != "" && assignee != "unassigned" && !planeeIDPattern.MatchString(assignee)) || utf8.RuneCountInString(search) > 120 {
 		return problem(422, "agentTaskFilter", "Use a valid archive, status, assignee or search filter")
 	}
 	items, err := a.q.ListAgentTasks(c.Context(), db.ListAgentTasksParams{

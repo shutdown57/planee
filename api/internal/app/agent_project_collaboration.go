@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"planee/api/internal/db"
 
@@ -45,8 +46,8 @@ func (a *App) agentSendChat(c fiber.Ctx) error {
 		return err
 	}
 	form.Body = strings.TrimSpace(form.Body)
-	if form.Body == "" || len(form.Body) > 4000 {
-		return problem(422, "chatLength", "Write a message up to 4,000 bytes")
+	if form.Body == "" || utf8.RuneCountInString(form.Body) > 4000 {
+		return problem(422, "chatLength", "Write a message up to 4,000 characters")
 	}
 	scope := c.Locals(agentWriteScopeKey).(agentWriteScope)
 	ctx := c.Context()

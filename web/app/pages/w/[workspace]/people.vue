@@ -40,7 +40,7 @@ async function rename() {
       <Card v-if="current.role === 'owner' || user?.platform_admin" class="mb-7 gap-0 py-0 shadow-none">
         <CardContent class="p-4">
           <form class="flex flex-wrap items-end gap-3" @submit.prevent="rename">
-            <Field class="min-w-0 flex-[1_1_16rem] gap-2"><FieldLabel for="workspace-name">{{ $t('ui.workspaceName') }}</FieldLabel><Input dir="auto" id="workspace-name" v-model="name" class="min-h-11" required /></Field>
+            <Field class="min-w-0 flex-[1_1_16rem] gap-2"><FieldLabel for="workspace-name">{{ $t('ui.workspaceName') }}</FieldLabel><Input dir="auto" id="workspace-name" v-model="name" class="min-h-11" maxlength="120" required /></Field>
             <Button variant="outline" type="submit">{{ $t('ui.save') }}</Button>
           </form>
           <p v-if="saved" class="mt-3 text-sm text-muted-foreground" role="status">{{ $t('ui.workspaceNameUpdated') }}</p>
@@ -48,6 +48,12 @@ async function rename() {
       </Card>
       <MembershipPanel :key="wid + peopleRevision" :base="'/workspaces/' + wid" scope="workspace" :role="current.role" @changed="agentsRevision++" />
       <WorkspaceAgents v-if="current.role === 'owner'" :key="wid + ':' + agentsRevision" class="mt-7" :base="'/workspaces/' + wid" @changed="peopleRevision++" />
+      <Card v-if="current.role === 'owner' || user?.platform_admin" class="mt-7 gap-0 py-0 shadow-none">
+        <CardContent class="flex flex-wrap items-center justify-between gap-3 p-4">
+          <p class="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">{{ $t('ui.deleteWorkspaceSummary') }}</p>
+          <DeleteWorkspaceDialog :key="wid" :workspace="current" />
+        </CardContent>
+      </Card>
     </template>
   </div>
 </template>

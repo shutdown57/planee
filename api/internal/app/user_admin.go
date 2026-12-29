@@ -144,3 +144,36 @@ func (a *App) resetUserPassword(c fiber.Ctx) error {
 	}
 	return c.JSON(result)
 }
+
+// createWorkspaceFor creates a workspace and invites its owner, who creates an account when accepting.
+func (a *App) createWorkspaceFor(c fiber.Ctx) error {
+	var form struct{ Name, Email string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	name, err := normalizeWorkspaceName(form.Name)
+	if err != nil {
+		return err
+	}
+	email, err := normalizeEmail(form.Email)
+	if err != nil {
+		return err
+	}
+	ctx, id, wid, token, uid := c.Context(), newID(), newID(), secret(), actor(c).ID
+	err = a.tx(ctx, func(q *db.Queries) error {
+		if err := q.CreateWorkspace(ctx, db.CreateWorkspaceParams{ID: wid, Name: name}); err != nil {
+			return err
+		}
+		if err := a.issueInvite(ctx, q, id, wid, nil, uid, email, "owner", token); err != nil {
+			return err
+		}
+		if err := q.Audit(ctx, db.AuditParams{WorkspaceID: wid, ActorID: ptr(uid), Action: "workspace.created", Subject: name}); err != nil {
+			return err
+		}
+		return q.Audit(ctx, db.AuditParams{WorkspaceID: wid, ActorID: ptr(uid), Action: "invitation.sent", Subject: email})
+	})
+	if err != nil {
+		return err
+	}
+	return a.invitationResponse(c, id, email, token, 201)
+}

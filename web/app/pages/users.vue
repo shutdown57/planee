@@ -17,7 +17,7 @@ import type { Account, AccountPage, InvitationResult, PlatformEvent } from '~/li
 type Action = 'reset' | 'signOut' | 'suspend' | 'reactivate'
 
 const filters = ['all', 'active', 'suspended', 'admin'] as const
-const { user, workspaces, workspace, loadSession } = usePlanee()
+const { user, workspaces, workspace, loadSession, loadWorkspaces } = usePlanee()
 const { taskTimestampLabel } = usePlaneeFormats()
 const { locale } = useI18n()
 const query = ref('')
@@ -38,7 +38,9 @@ const history = ref<PlatformEvent[]>()
 const historyId = useId()
 const inviting = ref(false)
 const email = ref('')
+const newWorkspace = 'new'
 const inviteWorkspace = ref('')
+const workspaceName = ref('')
 const inviteError = ref('')
 const invited = ref('')
 const heading = useTemplateRef<HTMLHeadingElement>('heading')
@@ -145,7 +147,8 @@ function openInvite() {
   email.value = ''
   invited.value = ''
   inviteError.value = ''
-  inviteWorkspace.value = workspace.value?.id ?? workspaces.value[0]?.id ?? ''
+  inviteWorkspace.value = workspace.value?.id ?? workspaces.value[0]?.id ?? newWorkspace
+  workspaceName.value = ''
   inviting.value = true
 }
 
@@ -154,15 +157,23 @@ async function invite() {
   busy.value = true
   inviteError.value = ''
   invited.value = ''
+  const creating = inviteWorkspace.value === newWorkspace
   try {
-    const result = await api<InvitationResult>('/workspaces/' + inviteWorkspace.value + '/invites', { method: 'POST', body: { email: email.value } })
+    const result = creating
+      ? await api<InvitationResult>('/admin/workspaces', { method: 'POST', body: { name: workspaceName.value, email: email.value } })
+      : await api<InvitationResult>('/workspaces/' + inviteWorkspace.value + '/invites', { method: 'POST', body: { email: email.value } })
+    if (creating) {
+      // The workspace exists even when delivery fails, so submitting the same form again must not create another one.
+      workspaceName.value = ''
+      void loadWorkspaces().catch(() => { /* The invitation result matters more than the list. */ })
+    }
     if (result.invitation_link) {
       inviting.value = false
       showLink('ui.invitationLink', 'users.inviteLinkDescription', result.invitation_link)
     } else if (result.email_sent) {
       invited.value = 'ui.invitationSent'
       email.value = ''
-    } else inviteError.value = 'ui.invitationDeliveryFailed'
+    } else inviteError.value = creating ? 'users.ownerDeliveryFailed' : 'ui.invitationDeliveryFailed'
   } catch (cause) { inviteError.value = fail(cause) }
   finally { busy.value = false }
 }
@@ -196,7 +207,7 @@ async function loadHistory() {
           <SelectTrigger class="min-h-11 min-w-36" :aria-label="$t('users.filter')"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem v-for="value in filters" :key="value" :value="value">{{ $t('users.filters.' + value) }}</SelectItem></SelectContent>
         </Select>
-        <Button v-if="workspaces.length" class="min-h-11" @click="openInvite"><MailPlus :size="16" aria-hidden="true" /> {{ $t('ui.invitePeople') }}</Button>
+        <Button class="min-h-11" @click="openInvite"><MailPlus :size="16" aria-hidden="true" /> {{ $t('ui.invitePeople') }}</Button>
       </div>
       <LoadFailure v-if="error" :error="error" @retry="load" />
       <Card v-if="loading && !accounts.length" class="gap-3 p-4 shadow-none" role="status">
@@ -269,7 +280,7 @@ async function loadHistory() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{{ $t('ui.invitePeople') }}</DialogTitle>
-          <DialogDescription>{{ $t('users.inviteDescription') }}</DialogDescription>
+          <DialogDescription>{{ $t(inviteWorkspace === newWorkspace ? 'users.inviteOwnerDescription' : 'users.inviteDescription') }}</DialogDescription>
         </DialogHeader>
         <form class="space-y-4" @submit.prevent="invite">
           <Field class="gap-2"><FieldLabel for="user-email">{{ $t('ui.email') }}</FieldLabel><Input id="user-email" v-model="email" dir="ltr" type="email" required /></Field>
@@ -277,9 +288,10 @@ async function loadHistory() {
             <FieldLabel for="user-workspace">{{ $t('users.workspace') }}</FieldLabel>
             <Select v-model="inviteWorkspace">
               <SelectTrigger id="user-workspace" class="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem v-for="item in workspaces" :key="item.id" :value="item.id"><bdi>{{ item.name }}</bdi></SelectItem></SelectContent>
+              <SelectContent><SelectItem :value="newWorkspace">{{ $t('ui.newWorkspace') }}</SelectItem><SelectItem v-for="item in workspaces" :key="item.id" :value="item.id"><bdi>{{ item.name }}</bdi></SelectItem></SelectContent>
             </Select>
           </Field>
+          <Field v-if="inviteWorkspace === newWorkspace" class="gap-2"><FieldLabel for="user-workspace-name">{{ $t('ui.workspaceName') }}</FieldLabel><Input id="user-workspace-name" v-model="workspaceName" dir="auto" maxlength="120" required /></Field>
           <FieldError v-if="inviteError">{{ $t(inviteError, $t('errors.generic')) }}</FieldError>
           <p v-if="invited" role="status" class="text-sm text-primary">{{ $t(invited) }}</p>
           <Button type="submit" :disabled="busy">{{ $t('ui.sendInvitation') }}</Button>

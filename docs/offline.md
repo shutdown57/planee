@@ -72,7 +72,8 @@ sudo planee admin platform-admin grant --email me@example.com
 
 - **Backups** are in `/opt/planee/backups`. The five newest are kept. Copy them to another machine: they are on the same disk as the data, and they contain passwords and the certificate authority's private key.
 - **Rollback** returns to the version and data from before the last update. It saves the current data first.
-- **Users:** Platform Admins can invite, suspend and sign out people, and reset passwords, in **User management** in the account menu.
+- **Users:** Platform Admins can invite people to an existing or new workspace, suspend and sign out people, and reset passwords, in **User management** in the account menu.
+- **Deleting a workspace:** its Owner or a Platform Admin can delete it with everything in it, in **Workspace settings**. Only a database backup can bring it back.
 - **Password resets:** Platform Admin accounts need the command above. Without a mail server, send the printed link to the account's owner. It works once, for 30 minutes.
 - **Email:** to use a mail server later, set the SMTP values in `/opt/planee/.env` and run `sudo planee deploy`.
 - **New address:** run `sudo planee deploy NEW_ADDRESS`. Devices keep trusting the server, but links that were already sent stop working.

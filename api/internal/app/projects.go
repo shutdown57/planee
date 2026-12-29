@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"planee/api/internal/db"
 
@@ -33,8 +34,8 @@ type projectForm struct {
 
 func (f *projectForm) validate() error {
 	f.Name = strings.TrimSpace(f.Name)
-	if f.Name == "" || len(f.Name) > 120 || len(f.Description) > 4000 {
-		return problem(422, "projectName", "Enter a project name up to 120 bytes and a description up to 4,000 bytes")
+	if f.Name == "" || utf8.RuneCountInString(f.Name) > 120 || utf8.RuneCountInString(f.Description) > 4000 {
+		return problem(422, "projectName", "Enter a project name up to 120 characters and a description up to 4,000 characters")
 	}
 	return nil
 }
@@ -140,7 +141,7 @@ func (a *App) search(c fiber.Ctx) error {
 	if term == "" {
 		return c.JSON([]db.SearchTasksRow{})
 	}
-	if len(term) > 120 {
+	if utf8.RuneCountInString(term) > 120 {
 		return problem(422, "searchLength", "Search text is too long")
 	}
 	items, err := a.q.SearchTasks(c.Context(), db.SearchTasksParams{WorkspaceID: workspace(c), UserID: actor(c).ID, Term: term})
@@ -204,8 +205,8 @@ type taskForm struct {
 
 func (f *taskForm) validate(ctx context.Context, q *db.Queries, pid string) error {
 	f.Title = strings.TrimSpace(f.Title)
-	if f.Title == "" || len(f.Title) > 200 || len(f.Description) > 12000 {
-		return problem(422, "taskLength", "Provide a title up to 200 bytes and a description up to 12,000 bytes")
+	if f.Title == "" || utf8.RuneCountInString(f.Title) > 200 || utf8.RuneCountInString(f.Description) > 12000 {
+		return problem(422, "taskLength", "Provide a title up to 200 characters and a description up to 12,000 characters")
 	}
 	if !slices.Contains(statuses, f.Status) || !slices.Contains(priorities, f.Priority) {
 		return problem(422, "statusPriority", "Choose a valid status and priority")
@@ -220,8 +221,8 @@ func (f *taskForm) validate(ctx context.Context, q *db.Queries, pid string) erro
 	labels := []string{}
 	for _, label := range f.Labels {
 		label = strings.TrimSpace(label)
-		if len(label) > 40 {
-			return problem(422, "labelLength", "Labels can contain up to 40 bytes")
+		if utf8.RuneCountInString(label) > 40 {
+			return problem(422, "labelLength", "Labels can contain up to 40 characters")
 		}
 		if label != "" && !slices.Contains(labels, label) {
 			labels = append(labels, label)
@@ -496,8 +497,8 @@ func (a *App) addComment(c fiber.Ctx) error {
 		return err
 	}
 	form.Body = strings.TrimSpace(form.Body)
-	if form.Body == "" || len(form.Body) > 4000 || len(form.Mentions) > 20 {
-		return problem(422, "commentLength", "Write a comment up to 4,000 bytes")
+	if form.Body == "" || utf8.RuneCountInString(form.Body) > 4000 || len(form.Mentions) > 20 {
+		return problem(422, "commentLength", "Write a comment up to 4,000 characters")
 	}
 	err := a.scoped(c, "work", func(ctx context.Context, q *db.Queries, p db.Project) error {
 		task, err := q.GetTask(ctx, db.GetTaskParams{ID: c.Params("task"), ProjectID: p.ID})
@@ -590,7 +591,7 @@ func (a *App) saveMilestone(c fiber.Ctx, id string) error {
 		return err
 	}
 	form.Title = strings.TrimSpace(form.Title)
-	if form.Title == "" || len(form.Title) > 200 || !validDate(form.Date) {
+	if form.Title == "" || utf8.RuneCountInString(form.Title) > 200 || !validDate(form.Date) {
 		return problem(422, "milestoneDetails", "Enter a milestone title and calendar date")
 	}
 	var result db.Milestone

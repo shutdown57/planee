@@ -392,9 +392,9 @@ func (a *App) Bootstrap(ctx context.Context, name, email string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 120 {
-		return "", errors.New("workspace name must have 1 to 120 bytes")
+	name, err = normalizeWorkspaceName(name)
+	if err != nil {
+		return "", err
 	}
 	wid, token := newID(), secret()
 	err = a.tx(ctx, func(q *db.Queries) error {

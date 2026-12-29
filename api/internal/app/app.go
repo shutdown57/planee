@@ -146,6 +146,7 @@ func (a *App) HTTP() *fiber.App {
 
 	secured := api.Group("", a.authenticate)
 	secured.Get("/workspaces", a.workspaces)
+	secured.Post("/workspaces", a.createWorkspace)
 	secured.Get("/my-tasks", a.myTasks)
 	secured.Get("/notifications", a.notifications)
 	secured.Post("/notifications/:sequence/read", a.readNotification)
@@ -158,6 +159,7 @@ func (a *App) HTTP() *fiber.App {
 	users.Delete("/users/:user/suspension", a.reactivateUser)
 	users.Post("/users/:user/sign-out", a.signOutUser)
 	users.Post("/users/:user/password-reset", a.resetUserPassword)
+	users.Post("/workspaces", a.createWorkspaceFor)
 	users.Get("/audit", a.platformAudit)
 
 	w := secured.Group("/workspaces/:workspace")
@@ -169,6 +171,7 @@ func (a *App) HTTP() *fiber.App {
 	w.Delete("/people/:person", a.removeWorkspaceMember)
 	w.Post("/transfer", a.transferWorkspace)
 	w.Patch("/", a.updateWorkspace)
+	w.Delete("/", a.deleteWorkspace)
 	w.Get("/audit", a.workspaceAudit)
 	w.Get("/invites", a.listInvitations)
 	w.Post("/invites", a.invite)

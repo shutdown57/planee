@@ -390,6 +390,11 @@ func TestRealtimeReplayBetweenInstancesWithoutBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 	readChatFrame(t, ownerSocket, "ack")
+	longest := chatCommand{Type: "send", ConversationID: chat.ID, ClientID: newID(), Body: strings.Repeat("😀", 4000)}
+	if err := ownerSocket.WriteJSON(longest); err != nil {
+		t.Fatal(err)
+	}
+	readChatFrame(t, ownerSocket, "ack")
 	replayed, replayReader := openStream(last)
 	defer replayed.Body.Close()
 	if event := readSSE(t, replayReader, "notification"); strings.Contains(event, "id: "+last+"\n") {
@@ -397,7 +402,7 @@ func TestRealtimeReplayBetweenInstancesWithoutBroker(t *testing.T) {
 	}
 	var history []struct{ Body string }
 	invoke(t, sender, member, "GET", workspace+"/chats/"+chat.ID+"/messages", nil, 200, &history)
-	if len(history) != 2 || history[1].Body != second.Body {
+	if len(history) != 3 || history[2].Body != longest.Body || history[1].Body != second.Body {
 		t.Fatalf("history: %+v", history)
 	}
 }

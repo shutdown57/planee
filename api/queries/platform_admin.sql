@@ -7,7 +7,7 @@ INSERT INTO platform_admin_events (user_id, action, actor_id) VALUES ($1, $2, $3
 -- name: IsPlatformAdmin :one
 SELECT EXISTS (SELECT 1 FROM platform_admins WHERE user_id = $1);
 -- name: PlatformAdminEvents :many
-SELECT e.id, a.name AS actor_name, e.action, u.email AS subject, e.created_at
+SELECT e.id, a.name AS actor_name, e.action, coalesce(e.subject, u.email)::text AS subject, e.created_at
 FROM platform_admin_events e JOIN users u ON u.id = e.user_id LEFT JOIN users a ON a.id = e.actor_id
 ORDER BY e.id DESC LIMIT 100;
 -- name: ListUsers :many

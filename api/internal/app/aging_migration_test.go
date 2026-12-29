@@ -73,6 +73,22 @@ func TestAgingWorkUpgradesExistingData(t *testing.T) {
 	if err := goose.UpContext(ctx, migrator, migrations); err != nil {
 		t.Fatal(err)
 	}
+	// Workspace deletion rolls back only while no deletion is recorded.
+	if _, err := migrator.ExecContext(ctx, "INSERT INTO platform_admin_events (user_id, action, subject) VALUES ('owner', 'delete_workspace', 'Old')"); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.DownToContext(ctx, migrator, migrations, 9); err == nil {
+		t.Fatal("rolling back discarded a recorded deletion")
+	}
+	if _, err := migrator.ExecContext(ctx, "DELETE FROM platform_admin_events"); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.DownToContext(ctx, migrator, migrations, 9); err != nil {
+		t.Fatal(err)
+	}
+	if err := goose.UpContext(ctx, migrator, migrations); err != nil {
+		t.Fatal(err)
+	}
 
 	var grantCount int
 	if err := migrator.QueryRowContext(ctx, `

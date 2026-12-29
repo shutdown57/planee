@@ -669,6 +669,74 @@
         ]
       }
     },
+    "/admin/workspaces": {
+      "post": {
+        "operationId": "adminCreateWorkspace",
+        "summary": "Create a workspace and invite its owner",
+        "tags": [
+          "Platform"
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                },
+                "required": [
+                  "name",
+                  "email"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/audit": {
       "get": {
         "operationId": "adminAudit",
@@ -736,6 +804,67 @@
           }
         },
         "description": "Returns all workspaces for Platform Admins and workspace memberships for other accounts."
+      },
+      "post": {
+        "operationId": "createWorkspace",
+        "summary": "Create a workspace that you own",
+        "tags": [
+          "Workspace"
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "/my-tasks": {
@@ -1486,6 +1615,69 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "deleteWorkspace",
+        "summary": "Permanently delete a workspace and everything in it",
+        "tags": [
+          "Workspace"
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The current workspace name, as confirmation"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "description": "For the workspace Owner and Platform Admins. Removes its projects, tasks, messages, agents, invitations and history. Accounts of people are kept."
       }
     },
     "/workspaces/{workspace}/audit": {
@@ -4034,7 +4226,7 @@
                   "name": {
                     "type": "string",
                     "maxLength": 120,
-                    "description": "At most 120 UTF-8 bytes. Leading and trailing whitespace is trimmed."
+                    "description": "At most 120 characters. Leading and trailing whitespace is trimmed."
                   },
                   "create_projects": {
                     "type": "boolean"
@@ -4107,7 +4299,7 @@
             "$ref": "#/components/responses/AgentJSONRequired"
           },
           "422": {
-            "description": "agentName — Enter a nonblank agent name of at most 120 UTF-8 bytes.",
+            "description": "agentName — Enter a nonblank agent name of at most 120 characters.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4926,12 +5118,12 @@
                   "name": {
                     "type": "string",
                     "maxLength": 120,
-                    "description": "At most 120 UTF-8 bytes. Leading and trailing whitespace is trimmed."
+                    "description": "At most 120 characters. Leading and trailing whitespace is trimmed."
                   },
                   "description": {
                     "type": "string",
                     "maxLength": 4000,
-                    "description": "At most 4,000 UTF-8 bytes."
+                    "description": "At most 4,000 characters."
                   }
                 },
                 "required": [
@@ -5831,7 +6023,7 @@
             "$ref": "#/components/responses/AgentJSONRequired"
           },
           "422": {
-            "description": "agentRequestKey — Supply a key of 1 to 128 ASCII letters, digits, underscores, or dashes.\n\nagentBatchSize — Send 1 to 25 tasks and at most 100 dependencies.\n\nagentTaskRef — Use unique ASCII references within the batch.\n\nagentDependencyRef — Use valid endpoint references in the same project.\n\ndependencyCycle — Replace dependencies that create a cycle.\n\ntaskLength — Check the title and description byte limits.\n\ndateOrder — Check the date format, calendar bounds and date order.\n\nlabelCount — Use at most 12 labels.\n\nlabelLength — Use at most 40 UTF-8 bytes per trimmed label.\n\nstatusPriority — Use an allowed priority.",
+            "description": "agentRequestKey — Supply a key of 1 to 128 ASCII letters, digits, underscores, or dashes.\n\nagentBatchSize — Send 1 to 25 tasks and at most 100 dependencies.\n\nagentTaskRef — Use unique ASCII references within the batch.\n\nagentDependencyRef — Use valid endpoint references in the same project.\n\ndependencyCycle — Replace dependencies that create a cycle.\n\ntaskLength — Check the title and description byte limits.\n\ndateOrder — Check the date format, calendar bounds and date order.\n\nlabelCount — Use at most 12 labels.\n\nlabelLength — Use at most 40 characters per trimmed label.\n\nstatusPriority — Use an allowed priority.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6352,7 +6544,7 @@
                   "note": {
                     "type": "string",
                     "maxLength": 4000,
-                    "description": "At most 4,000 UTF-8 bytes. Leading and trailing whitespace is trimmed."
+                    "description": "At most 4,000 characters. Leading and trailing whitespace is trimmed."
                   }
                 },
                 "required": [
@@ -6444,7 +6636,7 @@
             "$ref": "#/components/responses/AgentJSONRequired"
           },
           "422": {
-            "description": "agentTaskStatus — Use a valid status and a positive current version.\n\ncommentLength — Keep the trimmed note within 4,000 UTF-8 bytes.",
+            "description": "agentTaskStatus — Use a valid status and a positive current version.\n\ncommentLength — Keep the trimmed note within 4,000 characters.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10985,12 +11177,12 @@
                 "title": {
                   "type": "string",
                   "maxLength": 200,
-                  "description": "At most 200 UTF-8 bytes. Leading and trailing whitespace is trimmed."
+                  "description": "At most 200 characters. Leading and trailing whitespace is trimmed."
                 },
                 "description": {
                   "type": "string",
                   "maxLength": 12000,
-                  "description": "At most 12,000 UTF-8 bytes."
+                  "description": "At most 12,000 characters."
                 },
                 "priority": {
                   "type": "string",
@@ -11006,7 +11198,7 @@
                   "items": {
                     "type": "string",
                     "maxLength": 40,
-                    "description": "At most 40 UTF-8 bytes. Leading and trailing whitespace is trimmed."
+                    "description": "At most 40 characters. Leading and trailing whitespace is trimmed."
                   },
                   "maxItems": 12
                 },
@@ -11565,11 +11757,13 @@
               "suspend",
               "reactivate",
               "sign_out",
-              "password_reset"
+              "password_reset",
+              "delete_workspace"
             ]
           },
           "subject": {
-            "type": "string"
+            "type": "string",
+            "description": "The account’s email address, or the name of a deleted workspace"
           },
           "created_at": {
             "type": "string",

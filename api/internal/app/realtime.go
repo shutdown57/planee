@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"planee/api/internal/db"
 
@@ -451,8 +452,8 @@ type chatCommand struct {
 func (a *App) sendMessage(ctx context.Context, token string, command chatCommand) (db.Message, error) {
 	var message db.Message
 	command.Body = strings.TrimSpace(command.Body)
-	if command.Body == "" || len(command.Body) > 4000 || len(command.ClientID) < 16 || len(command.ClientID) > 80 {
-		return message, problem(422, "chatLength", "Write a message up to 4,000 bytes")
+	if command.Body == "" || utf8.RuneCountInString(command.Body) > 4000 || len(command.ClientID) < 16 || len(command.ClientID) > 80 {
+		return message, problem(422, "chatLength", "Write a message up to 4,000 characters")
 	}
 	conv, err := a.q.GetConversation(ctx, command.ConversationID)
 	if err != nil {
@@ -555,7 +556,8 @@ func (a *App) runChatSocket(conn *websocket.Conn) {
 		return
 	}
 	defer release()
-	conn.SetReadLimit(16 << 10)
+	// Room for a 4,000 character message in any script, with JSON escapes.
+	conn.SetReadLimit(32 << 10)
 	_ = conn.SetReadDeadline(time.Now().Add(45 * time.Second))
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(45 * time.Second)) })
 	commands := make(chan chatCommand, 8)

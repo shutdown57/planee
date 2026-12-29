@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"planee/api/internal/agentapi"
 	"planee/api/internal/db"
@@ -185,8 +186,8 @@ func (a *App) agentTaskStatus(c fiber.Ctx) error {
 	if !slices.Contains(statuses, form.Status) || form.Version < 1 {
 		return problem(422, "agentTaskStatus", "Send a valid status and the current task version")
 	}
-	if len(form.Note) > 4000 {
-		return problem(422, "commentLength", "Write a progress note up to 4,000 bytes")
+	if utf8.RuneCountInString(form.Note) > 4000 {
+		return problem(422, "commentLength", "Write a progress note up to 4,000 characters")
 	}
 	var result db.Task
 	err := a.scoped(c, "work", func(ctx context.Context, q *db.Queries, p db.Project) error {

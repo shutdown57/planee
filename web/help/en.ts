@@ -292,7 +292,7 @@ export default {
         "title": "Switch workspaces and create a project",
         "blocks": [
           {
-            "text": "Use the workspace switcher in the sidebar to change context. Projects lists the projects you can access in that workspace, including archived entries. If Planee shows Your workspaces with no entries, accept a workspace invitation. If the workspace is present but a project is missing, ask its manager to check your project membership."
+            "text": "Use the workspace switcher in the sidebar to change context. Projects lists the projects you can access in that workspace, including archived entries. To make your own, open the switcher and select New workspace. You own it, so you can create projects and invite people. If Planee shows Your workspaces with no entries, accept a workspace invitation or select New workspace. If the workspace is present but a project is missing, ask its manager to check your project membership."
           },
           {
             "text": "Workspace activity on the Projects page shows task changes and comments from people and agents in the projects you can access over the past year. Focus, hover over, or tap a day to see the combined total and separate counts for people and agents. The chart follows your browser’s local time zone and your calendar setting."
@@ -715,13 +715,16 @@ export default {
         ]
       },
       "workspace-settings": {
-        "title": "Rename a workspace",
+        "title": "Rename or delete a workspace",
         "blocks": [
           {
             "steps": [
               "As a workspace Owner or Platform Admin, open Workspace settings and edit Workspace name.",
               "Select Save. Check the workspace heading and workspace switcher for the new name."
             ]
+          },
+          {
+            "text": "To delete a workspace, the workspace Owner or a Platform Admin selects Delete workspace at the bottom of Workspace settings, types the workspace name, and selects Delete permanently. This removes its projects, tasks, messages, agents, and history for everyone. Only a database backup can bring it back. People keep their accounts. Platform Admins can see the deletion in User management → Access history."
           }
         ]
       },
@@ -828,7 +831,7 @@ export default {
             ]
           },
           {
-            "text": "To add someone, select Invite people and choose a workspace. They create their account when they accept. Access history lists the latest 100 actions and who took them. Platform Admin accounts have no actions here. Manage them from the Planee host."
+            "text": "To add someone, select Invite people and choose a workspace. To give them their own, choose New workspace and enter its name. They create their account when they accept, and own the new workspace. If the link is lost or expires, open that workspace’s settings and select Resend in Pending invitations. Access history lists the latest 100 actions and who took them. Platform Admin accounts have no actions here. Manage them from the Planee host."
           }
         ]
       },
@@ -1227,7 +1230,7 @@ export default {
             "list": [
               "Project and task lists default to 50 items. Request 1 to 100 items per page and pass each nonempty `next_after` as `after`. Task summaries include a description excerpt. Task detail has the full description and the latest 100 activity entries, newest first.",
               "Publish 1 to 25 tasks and up to 100 dependencies per atomic batch within 128 KiB of JSON. Each task ref is unique within the batch. An edge endpoint uses exactly one batch ref or an existing active task ID in the same project.",
-              "Use Gregorian `YYYY-MM-DD` dates from 1900 through 2200. A start date requires a finish date on or after it. Check the OpenAPI contract for text limits in UTF-8 bytes.",
+              "Use Gregorian `YYYY-MM-DD` dates from 1900 through 2200. A start date requires a finish date on or after it. Check the OpenAPI contract for text limits in characters.",
               "A status update requires the current version and an unarchived task assigned to this agent in an active project. A nonblank progress note is recorded in the same update."
             ]
           }

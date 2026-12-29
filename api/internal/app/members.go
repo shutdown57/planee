@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 
 	"planee/api/internal/db"
 
@@ -101,19 +102,105 @@ func (a *App) audit(c fiber.Ctx, q *db.Queries, action, subject string) error {
 	})
 }
 
+func normalizeWorkspaceName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 120 {
+		return "", problem(422, "workspaceName", "Enter a workspace name up to 120 characters")
+	}
+	return name, nil
+}
+
+// createWorkspace is open to every signed-in person. They own the new workspace.
+func (a *App) createWorkspace(c fiber.Ctx) error {
+	var form struct{ Name string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	name, err := normalizeWorkspaceName(form.Name)
+	if err != nil {
+		return err
+	}
+	ctx, wid, uid := c.Context(), newID(), actor(c).ID
+	err = a.tx(ctx, func(q *db.Queries) error {
+		if err := q.CreateWorkspace(ctx, db.CreateWorkspaceParams{ID: wid, Name: name}); err != nil {
+			return err
+		}
+		if err := q.AddWorkspaceMember(ctx, db.AddWorkspaceMemberParams{WorkspaceID: wid, UserID: uid, Role: "owner"}); err != nil {
+			return err
+		}
+		return q.Audit(ctx, db.AuditParams{WorkspaceID: wid, ActorID: ptr(uid), Action: "workspace.created", Subject: name})
+	})
+	if err != nil {
+		return err
+	}
+	return c.Status(201).JSON(fiber.Map{"id": wid, "name": name, "role": "owner"})
+}
+
+// deleteWorkspace permanently removes the workspace with all of its work and agents. People keep their accounts.
+func (a *App) deleteWorkspace(c fiber.Ctx) error {
+	var form struct{ Name string }
+	if err := input(c, &form); err != nil {
+		return err
+	}
+	err := a.scoped(c, "delete", func(ctx context.Context, q *db.Queries, _ db.Project) error {
+		wid := workspace(c)
+		name, err := q.WorkspaceName(ctx, wid)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(form.Name) != strings.TrimSpace(name) {
+			return problem(422, "workspaceNameMatch", "Enter the current workspace name to delete it")
+		}
+		// Rows go before the rows they reference.
+		for _, remove := range []func(context.Context, string) error{
+			q.DeleteWorkspaceNotifications, q.DeleteWorkspaceReads, q.DeleteWorkspaceMessages, q.DeleteWorkspaceConversations,
+			q.DeleteWorkspaceInvitations, q.DeleteWorkspaceAudit,
+			q.DeleteWorkspaceStatusHistory, q.DeleteWorkspaceTaskEntries, q.DeleteWorkspaceDependencies,
+			q.DeleteWorkspaceMilestones, q.DeleteWorkspaceTasks,
+			q.DeleteWorkspaceAgentReceipts, q.DeleteWorkspaceProjectMembers, q.DeleteWorkspaceProjects,
+		} {
+			if err := remove(ctx, wid); err != nil {
+				return err
+			}
+		}
+		agents, err := q.DeleteWorkspaceAgents(ctx, wid)
+		if err != nil {
+			return err
+		}
+		if err := q.DeleteWorkspaceMembers(ctx, wid); err != nil {
+			return err
+		}
+		if err := q.DeleteWorkspace(ctx, wid); err != nil {
+			return err
+		}
+		if err := q.DeleteAgentUsers(ctx, agents); err != nil {
+			return err
+		}
+		if err := q.AuditWorkspaceDeletion(ctx, db.AuditWorkspaceDeletionParams{ActorID: actor(c).ID, Name: name}); err != nil {
+			return err
+		}
+		return q.EnqueueEvent(ctx, "access")
+	})
+	if err != nil {
+		return err
+	}
+	a.wake.notify()
+	return c.SendStatus(204)
+}
+
 func (a *App) updateWorkspace(c fiber.Ctx) error {
 	var form struct{ Name string }
 	if err := input(c, &form); err != nil {
 		return err
 	}
-	form.Name = strings.TrimSpace(form.Name)
-	if form.Name == "" || len(form.Name) > 120 {
-		return problem(422, "workspaceName", "Enter a workspace name up to 120 characters")
+	name, err := normalizeWorkspaceName(form.Name)
+	if err != nil {
+		return err
 	}
 	var result db.Workspace
-	err := a.scoped(c, "settings", func(ctx context.Context, q *db.Queries, _ db.Project) error {
+	err = a.scoped(c, "settings", func(ctx context.Context, q *db.Queries, _ db.Project) error {
 		var err error
-		result, err = q.UpdateWorkspaceName(ctx, db.UpdateWorkspaceNameParams{ID: workspace(c), Name: form.Name})
+		result, err = q.UpdateWorkspaceName(ctx, db.UpdateWorkspaceNameParams{ID: workspace(c), Name: name})
 		if err != nil {
 			return err
 		}
@@ -438,7 +525,7 @@ func (a *App) resendInvite(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if invitation.Role == "owner" {
+		if invitation.Role == "owner" && !actor(c).PlatformAdmin {
 			return problem(403, "cannotResendOwnerInvite", "Cannot resend an owner setup invitation here")
 		}
 		if err := changed(q.RotateInvite(ctx, db.RotateInviteParams{ID: invitation.ID, TokenHash: digest(token)})); err != nil {
@@ -462,7 +549,7 @@ func (a *App) revokeInvite(c fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if invitation.Role == "owner" {
+		if invitation.Role == "owner" && !actor(c).PlatformAdmin {
 			return problem(403, "cannotRevokeOwnerInvite", "Cannot revoke an owner setup invitation here")
 		}
 		if err := changed(q.RevokeInvite(ctx, invitation.ID)); err != nil {
@@ -544,7 +631,7 @@ func (a *App) acceptInvite(c fiber.Ctx) error {
 			return problem(401, "invitationPassword", "Enter the password for the invited email address")
 		}
 	case existing.ID == "":
-		if name == "" || len(name) > 120 {
+		if name == "" || utf8.RuneCountInString(name) > 120 {
 			return problem(422, "nameRequired", "Enter your name")
 		}
 		encoded, err = a.newPassword(ctx, form.Password)

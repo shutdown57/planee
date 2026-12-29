@@ -93,10 +93,10 @@ test('Persian project settings and scheduling round-trip through the real API', 
   const saveSettings = page.getByRole('button', { name: 'ذخیرهٔ تنظیمات', exact: true })
   const newName = 'برنامهٔ انتشار محصول'
   const newDescription = 'آماده‌سازی نسخه\nانتشار نهایی'
-  await projectName.fill('م'.repeat(61))
+  await projectName.fill('م'.repeat(121))
   await description.fill(newDescription)
   await saveSettings.click()
-  await expect(page.getByText('نام پروژه را حداکثر با ۱۲۰ بایت و توضیحات را حداکثر با ۴٬۰۰۰ بایت وارد کنید.')).toBeVisible()
+  await expect(page.getByText('نام پروژه را حداکثر با ۱۲۰ نویسه و توضیحات را حداکثر با ۴٬۰۰۰ نویسه وارد کنید.')).toBeVisible()
   await expect(description).toHaveValue(newDescription)
   await projectName.fill(newName)
   const rename = waitForProjectWrite('PATCH')
