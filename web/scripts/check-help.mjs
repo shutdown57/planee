@@ -144,7 +144,7 @@ function validateReferences(value) {
 }
 validateReferences(openapi)
 
-const legacyRegistrations = [...read('api/internal/agentclient/mcp.go').matchAll(/addTool\(server, "([^"]+)", "([^"]+)", "(\d{3})"/g)]
+const legacyRegistrations = [...read('api/internal/agentclient/mcp.go').matchAll(/add(?:Content)?Tool\(server, "([^"]+)", "([^"]+)", "(\d{3})"/g)]
 const agentOperations = Object.entries(openapi.paths).filter(([path]) => path.startsWith('/agent/'))
   .flatMap(([, methods]) => Object.values(methods))
 const projectRegistrations = agentOperations.filter(operation => operation['x-mcp-tool'])

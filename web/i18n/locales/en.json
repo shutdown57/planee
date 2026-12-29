@@ -321,7 +321,17 @@
     "loadSavedProject": "Load saved project settings",
     "deleteTask": "Delete task",
     "deleteTaskTitle": "Delete this task permanently?",
-    "deleteTaskWarning": "The task, its comments, activity, and dependencies are deleted for everyone. Only a database backup can bring them back. To keep the history, archive the task instead."
+    "deleteTaskWarning": "The task, its comments, attachments, activity, and dependencies are deleted for everyone. Only a database backup can bring them back. To keep the history, archive the task instead.",
+    "attachments": "Attachments",
+    "addFiles": "Add files",
+    "attachmentsHelp": "Choose files or drop them here. PNG, JPEG, GIF, WebP, PDF, HTML, or Markdown, up to 10 MB each and 20 per task.",
+    "noAttachments": "No attachments",
+    "uploadingFile": "Uploading {name}…",
+    "opensInNewTab": "opens in a new tab",
+    "downloadFile": "Download {name}",
+    "deleteFile": "Delete {name}",
+    "deleteFileTitle": "Delete this file permanently?",
+    "deleteFileWarning": "The file is deleted for everyone. Only a database backup can bring it back."
   },
   "status": {
     "todo": "To do",
@@ -364,7 +374,9 @@
     "schedule": "schedule",
     "update": "Updated the task",
     "taskDetails": "task details",
-    "boardPosition": "board position"
+    "boardPosition": "board position",
+    "attached": "Attached {name}",
+    "attachmentDeleted": "Deleted the attachment {name}"
   },
   "audit": {
     "workspace_created": "Workspace created",
@@ -514,7 +526,15 @@
     "settingsKeyMissing": "The Planee server has no encryption key. Update Planee on the server first.",
     "settingsChanged": "Someone else changed these settings. Reload to see the current values.",
     "signInAgain": "Your sign-in is more than 15 minutes old. Sign in again to save. Nothing was saved.",
-    "adminNeedsPassword": "Your account has no password, so you could not sign in again. Create a reset link on the server first."
+    "adminNeedsPassword": "Your account has no password, so you could not sign in again. Create a reset link on the server first.",
+    "attachmentName": "Use a file name up to 200 characters without slashes or control characters",
+    "attachmentEmpty": "This file is empty",
+    "attachmentSize": "Attach files up to 10 MB",
+    "attachmentType": "Attach a PNG, JPEG, GIF, WebP, PDF, HTML, or Markdown file",
+    "attachmentContent": "The content of this file does not match its extension. Text files must use UTF-8.",
+    "attachmentCount": "A task can have up to 20 attachments",
+    "attachmentOwner": "Only the person who attached this file or a Manager can delete it",
+    "restoreToAttach": "Restore the task before attaching a file"
   },
   "validation": {
     "required": "Fill out this field.",

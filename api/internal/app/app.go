@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"planee/api/internal/agentapi"
 	"planee/api/internal/authz"
 	"planee/api/internal/db"
 
@@ -22,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/valkey-io/valkey-go"
+	"github.com/valyala/fasthttp"
 )
 
 type Config struct {
@@ -131,6 +134,14 @@ func (a *App) HTTP() *fiber.App {
 		// Only Caddy on the internal network may say who the visitor is. See visitorAddress.
 		TrustProxy: true, TrustProxyConfig: fiber.TrustProxyConfig{Private: true, Loopback: true},
 	})
+	// Bodies are read before any handler runs. Only uploads may be large, and Caddy checks the sign-in before it sends one.
+	server.Server().HeaderReceived = func(header *fasthttp.RequestHeader) fasthttp.RequestConfig {
+		path, _, _ := bytes.Cut(header.RequestURI(), []byte("?"))
+		if header.IsPost() && bytes.HasSuffix(path, []byte("/attachments")) {
+			return fasthttp.RequestConfig{MaxRequestBodySize: agentapi.MaxUpload, ReadTimeout: 2 * time.Minute}
+		}
+		return fasthttp.RequestConfig{}
+	}
 	server.Get("/metrics", a.metrics)
 	server.Get("/healthz", func(c fiber.Ctx) error { return c.SendStatus(200) })
 	server.Get("/readyz", func(c fiber.Ctx) error {
@@ -239,6 +250,9 @@ func (a *App) HTTP() *fiber.App {
 	p.Delete("/tasks/:task", a.deleteTask)
 	p.Post("/tasks/:task/move", a.moveTask)
 	p.Post("/tasks/:task/comments", a.addComment)
+	p.Post("/tasks/:task/attachments", a.uploadAttachment)
+	p.Get("/tasks/:task/attachments/:attachment", a.openAttachment)
+	p.Delete("/tasks/:task/attachments/:attachment", a.deleteAttachment)
 	p.Post("/dependencies", a.addDependency)
 	p.Delete("/dependencies/:predecessor/:successor", a.removeDependency)
 	p.Post("/milestones", a.createMilestone)
@@ -296,6 +310,8 @@ func problemResponse(c fiber.Ctx, err error) error {
 			code = "forbidden"
 		case 404:
 			code = "notFound"
+		case 413:
+			code = "requestTooLarge"
 		case 415:
 			code = "jsonRequired"
 		case 429:

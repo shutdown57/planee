@@ -105,7 +105,7 @@ func TestMCPToolsAndGitWorktreeBinding(t *testing.T) {
 	defer session.Close()
 	tools, err := session.ListTools(t.Context(), nil)
 	projectTools, contractErr := agentapi.ProjectTools()
-	if contractErr != nil || len(projectTools) == 0 || err != nil || len(tools.Tools) != 11+len(projectTools) {
+	if contractErr != nil || len(projectTools) == 0 || err != nil || len(tools.Tools) != 13+len(projectTools) {
 		t.Fatalf("expected legacy and project MCP tools, got %+v: %v %v", tools, err, contractErr)
 	}
 	call := func(name string, args map[string]any) map[string]any {

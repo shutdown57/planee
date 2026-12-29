@@ -192,6 +192,17 @@ type Task struct {
 	CompletedAt pgtype.Timestamptz `json:"completed_at"`
 }
 
+type TaskAttachment struct {
+	ID        string             `json:"id"`
+	TaskID    string             `json:"task_id"`
+	CreatedBy string             `json:"created_by"`
+	Name      string             `json:"name"`
+	MediaType string             `json:"media_type"`
+	Size      int32              `json:"size"`
+	Content   []byte             `json:"content"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type TaskEntry struct {
 	ID        int64              `json:"id"`
 	TaskID    string             `json:"task_id"`

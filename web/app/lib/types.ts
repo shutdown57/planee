@@ -66,6 +66,7 @@ export interface AgingWork {
   }[]
 }
 export interface TaskEntry { id: number; actor_name: string; kind: 'activity' | 'comment'; body: string; created_at: string }
+export interface Attachment { id: string; name: string; media_type: string; size: number; created_by: string; actor_name: string; created_at: string }
 export interface Notification {
   sequence: number
   kind: string

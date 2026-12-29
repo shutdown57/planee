@@ -4048,11 +4048,20 @@
                       "items": {
                         "$ref": "#/components/schemas/Entry"
                       }
+                    },
+                    "attachments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Attachment"
+                      },
+                      "maxItems": 20,
+                      "description": "Attached files, oldest first."
                     }
                   },
                   "required": [
                     "task",
-                    "entries"
+                    "entries",
+                    "attachments"
                   ]
                 }
               }
@@ -4180,7 +4189,7 @@
       "delete": {
         "operationId": "deleteTask",
         "summary": "Permanently delete a task",
-        "description": "For project Managers. Removes its comments, history, dependencies and notifications. The project audit keeps the title.",
+        "description": "For project Managers. Removes its comments, attachments, history, dependencies and notifications. The project audit keeps the title.",
         "tags": [
           "Project"
         ],
@@ -4443,6 +4452,249 @@
                 "required": [
                   "body"
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace}/projects/{project}/tasks/{task}/attachments": {
+      "post": {
+        "operationId": "uploadAttachment",
+        "summary": "Attach a file to a task",
+        "description": "Send the file as the request body, up to 10 MB. The server checks the extension and content. A task holds up to 20 files.",
+        "tags": [
+          "Project"
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          },
+          {
+            "name": "X-File-Name",
+            "in": "header",
+            "required": true,
+            "description": "File name, percent-encoded as UTF-8. Its extension decides the type: png, jpg, jpeg, gif, webp, pdf, html, htm, md or markdown.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {}
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAttachment"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than 10 MB.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{workspace}/projects/{project}/tasks/{task}/attachments/{attachment}": {
+      "get": {
+        "operationId": "openAttachment",
+        "summary": "Open or download an attachment",
+        "description": "Images and PDF files are shown as they are, and Markdown up to 64 KB as a formatted page. HTML is always a download. Scripts never run.",
+        "tags": [
+          "Project"
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "allowEmptyValue": true,
+            "description": "Download the original file.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "*/*": {}
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAttachment",
+        "summary": "Permanently delete an attachment",
+        "description": "For the person who attached the file and for project Managers.",
+        "tags": [
+          "Project"
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "description": "Exact configured public Planee origin. Browsers set this on writes.",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           }
@@ -6814,6 +7066,17 @@
                       "body": "Task created",
                       "created_at": "2026-12-21T12:00:00Z"
                     }
+                  ],
+                  "attachments": [
+                    {
+                      "id": "55555555555555555555555555555555",
+                      "name": "launch-copy.md",
+                      "media_type": "text/markdown",
+                      "size": 2048,
+                      "created_by": "11111111111111111111111111111111",
+                      "actor_name": "Planning assistant",
+                      "created_at": "2026-12-21T12:00:00Z"
+                    }
                   ]
                 }
               }
@@ -6839,7 +7102,7 @@
             }
           }
         },
-        "description": "Requires Contributor or Manager access to the project. Read task fields, current version and the latest 100 activity and comment entries in reverse insertion order."
+        "description": "Requires Contributor or Manager access to the project. Read task fields, current version, attachments and the latest 100 activity and comment entries in reverse insertion order."
       },
       "patch": {
         "operationId": "agentEditTask",
@@ -8086,6 +8349,265 @@
           }
         },
         "x-mcp-additive": true
+      }
+    },
+    "/agent/workspaces/{workspace}/projects/{project}/tasks/{task}/attachments": {
+      "post": {
+        "operationId": "agentAttachFile",
+        "summary": "Attach a file to a task",
+        "description": "Attach a file to a task. Requires the tasks project grant. The server checks the extension and content. A task holds up to 20 files of up to 10 MB. Reuse the same key and request after an uncertain result.",
+        "tags": [
+          "Agent API"
+        ],
+        "security": [
+          {
+            "AgentBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "required": true
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Reuse this key and the identical request for retries. Different input with the same operation key returns 409.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,128}$"
+            },
+            "example": "launch-2026-12-21-first"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "File name with a png, jpg, jpeg, gif, webp, pdf, html, htm, md or markdown extension"
+                  },
+                  "content": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  }
+                },
+                "required": [
+                  "name",
+                  "content"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "name": "notes.md",
+                "content": "IyBOb3Rlcwo="
+              }
+            }
+          }
+        },
+        "responses": {
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "description": "The operation requires the configured origin and the appropriate project grant.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "422": {
+            "description": "Invalid input, cursor, or reference.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Planee problem response.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/AgentInvalidBody"
+          },
+          "409": {
+            "description": "A resource changed or the request key was reused with different input.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than 10 MB.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "$ref": "#/components/responses/AgentJSONRequired"
+          },
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedAttachment"
+                },
+                "example": {
+                  "id": "55555555555555555555555555555555",
+                  "name": "launch-copy.md",
+                  "media_type": "text/markdown",
+                  "size": 2048,
+                  "created_by": "11111111111111111111111111111111",
+                  "created_at": "2026-12-21T12:00:00Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/workspaces/{workspace}/projects/{project}/tasks/{task}/attachments/{attachment}": {
+      "get": {
+        "operationId": "agentAttachment",
+        "summary": "Read an attachment",
+        "description": "Requires Contributor or Manager access to the project. Returns the file in base64. Attachment IDs come from task detail.",
+        "tags": [
+          "Agent API"
+        ],
+        "security": [
+          {
+            "AgentBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          },
+          {
+            "name": "attachment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentContent"
+                },
+                "example": {
+                  "id": "55555555555555555555555555555555",
+                  "name": "notes.md",
+                  "media_type": "text/markdown",
+                  "size": 8,
+                  "content": "IyBOb3Rlcwo="
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AgentTokenRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AgentOriginMismatch"
+          },
+          "404": {
+            "$ref": "#/components/responses/AgentResourceNotFound"
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/agent/workspaces/{workspace}/projects/{project}/dependencies": {
@@ -12364,11 +12886,20 @@
             },
             "maxItems": 100,
             "description": "The most recent 100 comments and activity entries, newest first. This history has no pagination cursor."
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "maxItems": 20,
+            "description": "Attached files, oldest first."
           }
         },
         "required": [
           "task",
-          "entries"
+          "entries",
+          "attachments"
         ]
       },
       "Account": {
@@ -12563,6 +13094,146 @@
           "recent_sign_in",
           "trusted_proxies",
           "sso"
+        ]
+      },
+      "SavedAttachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/gif",
+              "image/webp",
+              "application/pdf",
+              "text/html",
+              "text/markdown"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "created_by": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "size",
+          "created_by",
+          "created_at"
+        ]
+      },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/gif",
+              "image/webp",
+              "application/pdf",
+              "text/html",
+              "text/markdown"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "created_by": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "actor_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "size",
+          "created_by",
+          "actor_name",
+          "created_at"
+        ]
+      },
+      "AttachmentContent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "media_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/gif",
+              "image/webp",
+              "application/pdf",
+              "text/html",
+              "text/markdown"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10485760
+          },
+          "content": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "media_type",
+          "size",
+          "content"
         ]
       }
     },

@@ -49,6 +49,7 @@ func (a *App) agentRoutes(server *fiber.App) {
 	p.Post("/tasks/batch", a.agentBatchCreate)
 	p.Get("/tasks/:task", a.agentTaskDetail)
 	p.Get("/tasks/:task/activity", a.agentTaskActivity)
+	p.Get("/tasks/:task/attachments/:attachment", a.agentAttachment)
 	p.Post("/tasks/:task/claim", a.agentClaimTask)
 	p.Patch("/tasks/:task/status", a.agentTaskStatus)
 	api.Use(func(c fiber.Ctx) error { return fiber.ErrNotFound })

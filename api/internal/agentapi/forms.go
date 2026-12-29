@@ -47,3 +47,19 @@ type Identity struct {
 	WorkspaceName  string `json:"workspace_name"`
 	CreateProjects bool   `json:"create_projects"`
 }
+
+const (
+	MaxAttachment = 10 << 20
+	MaxUpload     = 15 << 20 // Room for the largest attachment in base64.
+)
+
+// AttachmentTypes lists the allowed file extensions. SVG is missing on purpose: it can contain scripts.
+var AttachmentTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	".pdf": "application/pdf", ".html": "text/html", ".htm": "text/html", ".md": "text/markdown", ".markdown": "text/markdown",
+}
+
+type AttachmentForm struct {
+	Name    string `json:"name"`
+	Content []byte `json:"content"`
+}

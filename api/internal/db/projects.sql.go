@@ -26,6 +26,29 @@ func (q *Queries) AddDependency(ctx context.Context, arg AddDependencyParams) er
 	return err
 }
 
+const attachmentOwner = `-- name: AttachmentOwner :one
+SELECT a.name, a.created_by FROM task_attachments a JOIN tasks t ON t.id = a.task_id
+WHERE a.id = $1 AND a.task_id = $2 AND t.project_id = $3
+`
+
+type AttachmentOwnerParams struct {
+	ID        string `json:"id"`
+	TaskID    string `json:"task_id"`
+	ProjectID string `json:"project_id"`
+}
+
+type AttachmentOwnerRow struct {
+	Name      string `json:"name"`
+	CreatedBy string `json:"created_by"`
+}
+
+func (q *Queries) AttachmentOwner(ctx context.Context, arg AttachmentOwnerParams) (AttachmentOwnerRow, error) {
+	row := q.db.QueryRow(ctx, attachmentOwner, arg.ID, arg.TaskID, arg.ProjectID)
+	var i AttachmentOwnerRow
+	err := row.Scan(&i.Name, &i.CreatedBy)
+	return i, err
+}
+
 const clearProjectAssignments = `-- name: ClearProjectAssignments :exec
 UPDATE tasks SET assignee_id = NULL, version = version + 1, updated_at = now() WHERE project_id = $1 AND assignee_id = $2
 `
@@ -87,6 +110,63 @@ func (q *Queries) ColumnRanks(ctx context.Context, arg ColumnRanksParams) ([]Col
 		return nil, err
 	}
 	return items, nil
+}
+
+const countAttachments = `-- name: CountAttachments :one
+SELECT count(*) FROM task_attachments WHERE task_id = $1
+`
+
+func (q *Queries) CountAttachments(ctx context.Context, taskID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countAttachments, taskID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createAttachment = `-- name: CreateAttachment :one
+INSERT INTO task_attachments (id, task_id, created_by, name, media_type, size, content) VALUES ($1,$2,$3,$4,$5,$6,$7)
+RETURNING id, name, media_type, size, created_by, created_at
+`
+
+type CreateAttachmentParams struct {
+	ID        string `json:"id"`
+	TaskID    string `json:"task_id"`
+	CreatedBy string `json:"created_by"`
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Size      int32  `json:"size"`
+	Content   []byte `json:"content"`
+}
+
+type CreateAttachmentRow struct {
+	ID        string             `json:"id"`
+	Name      string             `json:"name"`
+	MediaType string             `json:"media_type"`
+	Size      int32              `json:"size"`
+	CreatedBy string             `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (CreateAttachmentRow, error) {
+	row := q.db.QueryRow(ctx, createAttachment,
+		arg.ID,
+		arg.TaskID,
+		arg.CreatedBy,
+		arg.Name,
+		arg.MediaType,
+		arg.Size,
+		arg.Content,
+	)
+	var i CreateAttachmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.MediaType,
+		&i.Size,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const createEntry = `-- name: CreateEntry :exec
@@ -226,6 +306,15 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 	return i, err
 }
 
+const deleteAttachment = `-- name: DeleteAttachment :exec
+DELETE FROM task_attachments WHERE id = $1
+`
+
+func (q *Queries) DeleteAttachment(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteAttachment, id)
+	return err
+}
+
 const deleteDependency = `-- name: DeleteDependency :exec
 DELETE FROM dependencies WHERE project_id = $1 AND predecessor_id = $2 AND successor_id = $3
 `
@@ -269,6 +358,15 @@ type DeleteTaskParams struct {
 
 func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
 	_, err := q.db.Exec(ctx, deleteTask, arg.ID, arg.ProjectID)
+	return err
+}
+
+const deleteTaskAttachments = `-- name: DeleteTaskAttachments :exec
+DELETE FROM task_attachments WHERE task_id = $1
+`
+
+func (q *Queries) DeleteTaskAttachments(ctx context.Context, taskID string) error {
+	_, err := q.db.Exec(ctx, deleteTaskAttachments, taskID)
 	return err
 }
 
@@ -321,6 +419,39 @@ type DeleteTaskNotificationsParams struct {
 func (q *Queries) DeleteTaskNotifications(ctx context.Context, arg DeleteTaskNotificationsParams) error {
 	_, err := q.db.Exec(ctx, deleteTaskNotifications, arg.WorkspaceID, arg.Link)
 	return err
+}
+
+const getAttachment = `-- name: GetAttachment :one
+SELECT a.id, a.name, a.media_type, a.size, a.content
+FROM task_attachments a JOIN tasks t ON t.id = a.task_id
+WHERE a.id = $1 AND a.task_id = $2 AND t.project_id = $3
+`
+
+type GetAttachmentParams struct {
+	ID        string `json:"id"`
+	TaskID    string `json:"task_id"`
+	ProjectID string `json:"project_id"`
+}
+
+type GetAttachmentRow struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Size      int32  `json:"size"`
+	Content   []byte `json:"content"`
+}
+
+func (q *Queries) GetAttachment(ctx context.Context, arg GetAttachmentParams) (GetAttachmentRow, error) {
+	row := q.db.QueryRow(ctx, getAttachment, arg.ID, arg.TaskID, arg.ProjectID)
+	var i GetAttachmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.MediaType,
+		&i.Size,
+		&i.Content,
+	)
+	return i, err
 }
 
 const getProject = `-- name: GetProject :one
@@ -379,6 +510,50 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.CompletedAt,
 	)
 	return i, err
+}
+
+const listAttachments = `-- name: ListAttachments :many
+SELECT a.id, a.name, a.media_type, a.size, a.created_by, u.name AS actor_name, a.created_at
+FROM task_attachments a JOIN users u ON u.id = a.created_by
+WHERE a.task_id = $1 ORDER BY a.created_at, a.id
+`
+
+type ListAttachmentsRow struct {
+	ID        string             `json:"id"`
+	Name      string             `json:"name"`
+	MediaType string             `json:"media_type"`
+	Size      int32              `json:"size"`
+	CreatedBy string             `json:"created_by"`
+	ActorName string             `json:"actor_name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListAttachments(ctx context.Context, taskID string) ([]ListAttachmentsRow, error) {
+	rows, err := q.db.Query(ctx, listAttachments, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAttachmentsRow{}
+	for rows.Next() {
+		var i ListAttachmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.MediaType,
+			&i.Size,
+			&i.CreatedBy,
+			&i.ActorName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDependencies = `-- name: ListDependencies :many

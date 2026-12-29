@@ -18,6 +18,8 @@ DELETE FROM task_entries e USING tasks t, projects p WHERE t.id = e.task_id AND 
 DELETE FROM dependencies d USING projects p WHERE p.id = d.project_id AND p.workspace_id = $1;
 -- name: DeleteWorkspaceMilestones :exec
 DELETE FROM milestones m USING projects p WHERE p.id = m.project_id AND p.workspace_id = $1;
+-- name: DeleteWorkspaceAttachments :exec
+DELETE FROM task_attachments a USING tasks t, projects p WHERE t.id = a.task_id AND p.id = t.project_id AND p.workspace_id = $1;
 -- name: DeleteWorkspaceTasks :exec
 DELETE FROM tasks t USING projects p WHERE p.id = t.project_id AND p.workspace_id = $1;
 -- name: DeleteWorkspaceAgentReceipts :exec

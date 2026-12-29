@@ -184,7 +184,11 @@ func (a *App) task(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(fiber.Map{"task": record, "entries": entries})
+	attachments, err := a.q.ListAttachments(ctx, id)
+	if err != nil {
+		return err
+	}
+	return c.JSON(fiber.Map{"task": record, "entries": entries, "attachments": attachments})
 }
 
 var statuses = []string{"todo", "progress", "blocked", "done"}
@@ -354,6 +358,7 @@ func (a *App) deleteTask(c fiber.Ctx) error {
 				return q.DeleteTaskHistory(ctx, db.DeleteTaskHistoryParams{ProjectID: p.ID, TaskID: task.ID})
 			},
 			func() error { return q.DeleteTaskEntries(ctx, task.ID) },
+			func() error { return q.DeleteTaskAttachments(ctx, task.ID) },
 			func() error {
 				return q.DeleteTaskDependencies(ctx, db.DeleteTaskDependenciesParams{ProjectID: p.ID, TaskID: task.ID})
 			},

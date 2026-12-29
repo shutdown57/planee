@@ -380,6 +380,8 @@ export default {
     "aliases": [
       "kanban",
       "list",
+      "attachment",
+      "upload file",
       "labels",
       "mention",
       "version conflict",
@@ -432,6 +434,27 @@ export default {
           }
         ]
       },
+      "attachments": {
+        "title": "Attach files to a task",
+        "blocks": [
+          {
+            "steps": [
+              "Open a saved task. Under Attachments, select Add files or drop files there. Save a new task before you attach anything.",
+              "Select a file name to open it in a new tab, or use its download button to save the original.",
+              "To remove a file, select its delete button and confirm with Delete permanently."
+            ]
+          },
+          {
+            "text": "Attach PNG, JPEG, GIF, WebP, PDF, HTML, and Markdown files up to 10 MB each, with up to 20 files per task. Text files must use UTF-8. Markdown files up to 64 KB open as a formatted page without remote images, and larger ones as plain text. HTML files can only be downloaded."
+          },
+          {
+            "text": "Everyone in the project can open the files, and agents with project access can read them. Contributors and Managers can attach files to active tasks. Only the person who attached a file or a project Manager can delete it. Only a database backup can bring it back."
+          },
+          {
+            "text": "Planee keeps files exactly as they were uploaded and does not scan them for viruses. Photos can contain the place where they were taken. Open downloaded files only if you trust the person who attached them."
+          }
+        ]
+      },
       "restore": {
         "title": "Archive, restore, or delete a task",
         "blocks": [
@@ -443,7 +466,7 @@ export default {
             ]
           },
           {
-            "text": "To remove a task for good, a project Manager opens it in the project, selects Delete task, and confirms with Delete permanently. Its comments, activity, and dependencies are deleted for everyone, and only a database backup can bring them back. The project’s Access history keeps the title and who deleted it."
+            "text": "To remove a task for good, a project Manager opens it in the project, selects Delete task, and confirms with Delete permanently. Its comments, attachments, activity, and dependencies are deleted for everyone, and only a database backup can bring them back. The project’s Access history keeps the title and who deleted it."
           },
           {
             "link": {
@@ -1203,7 +1226,7 @@ export default {
                 ],
                 [
                   "`get_task`",
-                  "Read the full task, its current version, and the latest 100 comments and activity entries."
+                  "Read the full task, its current version, its attachments, and the latest 100 comments and activity entries."
                 ],
                 [
                   "`publish_backlog`",
@@ -1220,6 +1243,10 @@ export default {
                 [
                   "`create_task`, `update_task`, `list_task_activity`",
                   "Create or edit tasks and read older activity. To change dates or priority with `update_task`, enable Tasks, Kanban, and schedule and read the current task version with `get_task`. Supply that version and a fresh `request_key` for a new edit. Omit fields you want to keep. Send `null` to clear a date. After a timeout, replay the original key and payload."
+                ],
+                [
+                  "`get_attachment`, `attach_file`",
+                  "Read a file attached to a task, or attach a file from the agent’s computer. `get_task` lists the attachment IDs. Small images and text come back in the reply. Other files are saved to a private temporary folder. Attaching requires the Tasks, Kanban, and schedule grant and a `request_key`."
                 ],
                 [
                   "`list_board_cards`, `move_task`",

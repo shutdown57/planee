@@ -7,7 +7,7 @@ export const helpTopics = {
   'first-task': { group: 'start', kind: 'tutorial', sections: ['prepare', 'find', 'update', 'verify'], related: ['find-work', 'tasks', 'permissions'], destination: 'my-tasks' },
   account: { group: 'start', kind: 'guide', sections: ['join', 'sign-in', 'reset', 'settings', 'certificate'], related: ['people', 'find-work'], destination: 'settings' },
   projects: { group: 'work', kind: 'guide', sections: ['workspace', 'views', 'aging', 'archive'], related: ['tasks', 'schedule'], destination: 'workspace' },
-  tasks: { group: 'work', kind: 'guide', sections: ['details', 'board', 'discussion', 'restore', 'conflicts'], related: ['find-work', 'schedule'], destination: 'project' },
+  tasks: { group: 'work', kind: 'guide', sections: ['details', 'board', 'discussion', 'attachments', 'restore', 'conflicts'], related: ['find-work', 'schedule'], destination: 'project' },
   'find-work': { group: 'work', kind: 'guide', sections: ['my-tasks', 'search', 'links'], related: ['tasks', 'inbox'], destination: 'my-tasks' },
   schedule: { group: 'collaborate', kind: 'tutorial', sections: ['dates', 'dependency', 'milestone', 'conflicts'], related: ['tasks', 'projects'], destination: 'gantt' },
   messages: { group: 'collaborate', kind: 'guide', sections: ['project-chat', 'direct', 'delivery'], related: ['inbox', 'people'], destination: 'messages' },

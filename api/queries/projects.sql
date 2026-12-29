@@ -95,3 +95,23 @@ DELETE FROM task_entries WHERE task_id = $1;
 DELETE FROM dependencies WHERE project_id = $1 AND (predecessor_id = sqlc.arg(task_id) OR successor_id = sqlc.arg(task_id));
 -- name: DeleteTask :exec
 DELETE FROM tasks WHERE id = $1 AND project_id = $2;
+-- name: CreateAttachment :one
+INSERT INTO task_attachments (id, task_id, created_by, name, media_type, size, content) VALUES ($1,$2,$3,$4,$5,$6,$7)
+RETURNING id, name, media_type, size, created_by, created_at;
+-- name: CountAttachments :one
+SELECT count(*) FROM task_attachments WHERE task_id = $1;
+-- name: ListAttachments :many
+SELECT a.id, a.name, a.media_type, a.size, a.created_by, u.name AS actor_name, a.created_at
+FROM task_attachments a JOIN users u ON u.id = a.created_by
+WHERE a.task_id = $1 ORDER BY a.created_at, a.id;
+-- name: GetAttachment :one
+SELECT a.id, a.name, a.media_type, a.size, a.content
+FROM task_attachments a JOIN tasks t ON t.id = a.task_id
+WHERE a.id = $1 AND a.task_id = $2 AND t.project_id = $3;
+-- name: AttachmentOwner :one
+SELECT a.name, a.created_by FROM task_attachments a JOIN tasks t ON t.id = a.task_id
+WHERE a.id = $1 AND a.task_id = $2 AND t.project_id = $3;
+-- name: DeleteAttachment :exec
+DELETE FROM task_attachments WHERE id = $1;
+-- name: DeleteTaskAttachments :exec
+DELETE FROM task_attachments WHERE task_id = $1;

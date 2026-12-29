@@ -22,7 +22,7 @@ const workspaceRows = `SELECT
 (SELECT count(*) FROM milestones WHERE project_id = $2), (SELECT count(*) FROM dependencies WHERE project_id = $2),
 (SELECT count(*) FROM task_status_history WHERE project_id = $2), (SELECT count(*) FROM task_entries WHERE task_id = $3),
 (SELECT count(*) FROM messages WHERE conversation_id = $4), (SELECT count(*) FROM conversation_reads WHERE conversation_id = $4),
-(SELECT count(*) FROM agent_receipts WHERE agent_id = $5), (SELECT count(*) FROM users WHERE id = $5)`
+(SELECT count(*) FROM task_attachments WHERE task_id = $3), (SELECT count(*) FROM agent_receipts WHERE agent_id = $5), (SELECT count(*) FROM users WHERE id = $5)`
 
 func testService(t *testing.T) *App {
 	t.Helper()
@@ -63,6 +63,7 @@ func TestDeleteWorkspace(t *testing.T) {
 		second := post(project+"/tasks", map[string]any{"title": "Second"}, 201)
 		invoke(t, server, owner, "POST", project+"/milestones", map[string]string{"title": "Launch", "date": "2027-01-10"}, 201, nil)
 		invoke(t, server, owner, "POST", project+"/tasks/"+f.task+"/comments", map[string]any{"body": "A comment"}, 204, nil)
+		attach(t, server, owner, project+"/tasks/"+f.task, "notes.md", []byte("# Notes"), 201)
 		f.chat = post(path+"/chats/direct", map[string]string{"user_id": person.ID}, 200)
 		f.agent = post(path+"/agents", map[string]any{"name": "Helper", "create_projects": true}, 201)
 		post(path+"/agents/"+f.agent+"/token", nil, 201)

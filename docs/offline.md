@@ -139,6 +139,7 @@ sudo planee admin settings reset
 ```
 
 - **Backups** are in `/opt/planee/backups`. The five newest are kept. Copy them to another machine: they are on the same disk as the data, and they contain passwords, the key for saved secrets and the certificate authority's private key.
+- **Attachments** are part of the database, so every backup contains them. With five backups on the same disk, plan for about six times their total size.
 - **System settings:** if a wrong public address or company sign-in keeps people out, open Planee at its installation address and sign in with a password. `settings reset` removes the public address and the proxies and turns company sign-in off. The company sign-in details are kept.
 - **Rollback** returns to the version and data from before the last update. It saves the current data first.
 - **Users:** Platform Admins can invite people to an existing or new workspace, suspend and sign out people, and reset passwords, in **User management** in the account menu.

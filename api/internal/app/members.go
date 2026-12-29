@@ -179,7 +179,7 @@ func (a *App) deleteWorkspace(c fiber.Ctx) error {
 			q.DeleteWorkspaceNotifications, q.DeleteWorkspaceReads, q.DeleteWorkspaceMessages, q.DeleteWorkspaceConversations,
 			q.DeleteWorkspaceInvitations, q.DeleteWorkspaceAudit,
 			q.DeleteWorkspaceStatusHistory, q.DeleteWorkspaceTaskEntries, q.DeleteWorkspaceDependencies,
-			q.DeleteWorkspaceMilestones, q.DeleteWorkspaceTasks,
+			q.DeleteWorkspaceMilestones, q.DeleteWorkspaceAttachments, q.DeleteWorkspaceTasks,
 			q.DeleteWorkspaceAgentReceipts, q.DeleteWorkspaceProjectMembers, q.DeleteWorkspaceProjects,
 		} {
 			if err := remove(ctx, wid); err != nil {

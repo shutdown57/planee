@@ -13,7 +13,14 @@ export function usePlaneeFormats() {
     year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
     timeZoneName: 'short',
   }))
+  const fileSize = (bytes: number) => {
+    const megabytes = bytes >= 1024 * 1024
+    return new Intl.NumberFormat(dateLocale.value, {
+      numberingSystem: numberingSystem.value, style: 'unit', unit: megabytes ? 'megabyte' : 'kilobyte', maximumFractionDigits: megabytes ? 1 : 0,
+    }).format(megabytes ? bytes / 1024 / 1024 : Math.max(1, bytes / 1024))
+  }
   return {
+    fileSize,
     dateLabel: (value: string) => date.value.format(new Date(value)),
     timestampLabel: (value: string) => timestamp.value.format(new Date(value)),
     taskTimestampLabel: (value: string) => taskTimestamp.value.format(new Date(value)),

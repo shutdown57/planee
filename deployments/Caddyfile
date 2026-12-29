@@ -50,8 +50,36 @@
 	handle /api/* {
 		@streams path /api/v1/events /api/v1/chat/ws
 		log_skip @streams
-		request_body {
+		# Attachments are the only large requests. The API reads a whole request before it looks at the session, so check
+		# that first. An agent sends files in base64, which needs a third more room than the 10 MB limit.
+		@uploads {
+			method POST
+			path */attachments
+		}
+		@other not {
+			method POST
+			path */attachments
+		}
+		request_body @uploads {
+			max_size 15MiB
+		}
+		request_body @other {
 			max_size 128KiB
+		}
+		@agent_uploads {
+			method POST
+			path /api/v1/agent/*/attachments
+		}
+		@people_uploads {
+			method POST
+			path */attachments
+			not path /api/v1/agent/*
+		}
+		forward_auth @agent_uploads api:8080 {
+			uri /api/v1/agent/me
+		}
+		forward_auth @people_uploads api:8080 {
+			uri /api/v1/auth/me
 		}
 		# One-time tokens are only returned by writes. Leave those uncompressed (BREACH).
 		@reads {

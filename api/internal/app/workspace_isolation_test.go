@@ -66,8 +66,10 @@ func TestWorkspacesAreHiddenFromOutsiders(t *testing.T) {
 	}
 	invoke(t, server, owner, "DELETE", base+"/people/"+removedUser.ID, nil, 204, nil)
 
+	attachment := attach(t, server, owner, inProject+"/tasks/"+task.ID, "secret.md", []byte("# Secret"), 201)
 	ids := map[string]string{
-		"project": project.ID, "task": task.ID, "milestone": milestone.ID, "agent": agent.ID, "invite": invite.ID,
+		"attachment": attachment.ID,
+		"project":    project.ID, "task": task.ID, "milestone": milestone.ID, "agent": agent.ID, "invite": invite.ID,
 		"chat": chats[0].ID, "person": ownerUser.ID, "predecessor": task.ID, "successor": successor.ID,
 	}
 	// Valid input, so that each request gets as far as the access check.
@@ -165,4 +167,5 @@ func TestWorkspacesAreHiddenFromOutsiders(t *testing.T) {
 		t.Errorf("the workspace has %d people, want the owner, the member and the agent", len(people))
 	}
 	invoke(t, server, owner, "GET", inProject+"/tasks/"+task.ID, nil, 200, nil)
+	invoke(t, server, owner, "GET", inProject+"/tasks/"+task.ID+"/attachments/"+attachment.ID, nil, 200, nil)
 }

@@ -38,6 +38,9 @@ export function useSystemMessages() {
   function activityText(body: string): string {
     const key = activityKeys[body]
     if (key) return t(key)
+    for (const [prefix, activity] of [['Attached ', 'attached'], ['Deleted attachment ', 'attachmentDeleted']] as const) {
+      if (body.startsWith(prefix)) return t('activity.' + activity, { name: isolate(body.slice(prefix.length)) })
+    }
     if (!body.startsWith('Changed ')) return t('activity.update')
     const fields = body.slice('Changed '.length).split(', ').flatMap(field => {
       const detailKey = { assignee: 'assignee', schedule: 'schedule', 'task details': 'taskDetails', 'board position': 'boardPosition' }[field]

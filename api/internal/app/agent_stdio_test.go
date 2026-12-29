@@ -290,6 +290,52 @@ func TestAgentStdioWorkflow(t *testing.T) {
 	if comments != 1 {
 		t.Fatalf("expected one attributed comment, got %d", comments)
 	}
+	files := t.TempDir()
+	savedFile := func(name string, content []byte) string {
+		t.Helper()
+		path := filepath.Join(files, name)
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	report, secretFile := savedFile("report.pdf", []byte("%PDF-1.7\nreport")), savedFile("credentials.env", []byte("KEY=value"))
+	disguised := filepath.Join(files, "disguised.md")
+	if err := os.Symlink(secretFile, disguised); err != nil {
+		t.Fatal(err)
+	}
+	attachArgs := func(path string) map[string]any { return map[string]any{"task_id": cardID, "path": path} }
+	pdf := write("attach_file", "attach-report", attachArgs(report), "")
+	if replay := write("attach_file", "attach-report", attachArgs(report), ""); !reflect.DeepEqual(pdf, replay) {
+		t.Fatal("attachment replay returned a different receipt")
+	}
+	write("attach_file", "attach-link", attachArgs(disguised), "attach a PNG")
+	write("attach_file", "attach-relative", attachArgs("report.pdf"), "absolute file path")
+	write("attach_file", "attach-directory", attachArgs(files), "attach a PNG")
+	write("attach_file", "attach-fake", attachArgs(savedFile("fake.png", []byte("not a picture"))), "attachmentContent")
+	notesFile := write("attach_file", "attach-notes", attachArgs(savedFile("notes.md", []byte("# Notes"))), "")
+	picture := write("attach_file", "attach-picture", attachArgs(savedFile("picture.png", testPNG(t))), "")
+	if listed := call("get_task", map[string]any{"project_id": projectID, "task_id": cardID}, "")["attachments"].([]any); len(listed) != 3 {
+		t.Fatalf("expected three attachments, got %v", listed)
+	}
+	attachmentArgs := func(id any) map[string]any {
+		return map[string]any{"project_id": projectID, "task_id": cardID, "attachment_id": id}
+	}
+	if text := call("get_attachment", attachmentArgs(notesFile["id"]), ""); text["text"] != "# Notes" || text["content"] != nil {
+		t.Fatalf("a small text file should come back as text: %v", text)
+	}
+	saved := call("get_attachment", attachmentArgs(pdf["id"]), "")["path"].(string)
+	defer os.RemoveAll(filepath.Dir(saved))
+	if content, err := os.ReadFile(saved); err != nil || string(content) != "%PDF-1.7\nreport" || filepath.Ext(saved) != ".pdf" {
+		t.Fatalf("the saved PDF differs: %s %v", content, err)
+	}
+	shown, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "get_attachment", Arguments: attachmentArgs(picture["id"])})
+	if err != nil || shown.IsError || len(shown.Content) != 2 {
+		t.Fatalf("read a picture: %+v %v", shown, err)
+	}
+	if image, ok := shown.Content[1].(*mcp.ImageContent); !ok || image.MIMEType != "image/png" || !bytes.Equal(image.Data, testPNG(t)) {
+		t.Fatalf("the picture is not an image: %+v", shown.Content[1])
+	}
 	write("add_dependency", "dependency", map[string]any{"predecessor_id": taskID, "successor_id": cardID}, "")
 	write("add_dependency", "cycle", map[string]any{"predecessor_id": cardID, "successor_id": taskID}, "dependencyCycle")
 	call("list_dependencies", projectArgs, "")

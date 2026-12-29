@@ -52,16 +52,18 @@ func TestDeleteTask(t *testing.T) {
 		invoke(t, server, manager, "POST", path+"/dependencies", map[string]string{"predecessor_id": pair[0], "successor_id": pair[1]}, 204, nil)
 	}
 	invoke(t, server, manager, "POST", path+"/tasks/"+first.ID+"/comments", map[string]any{"body": "Note", "mentions": []string{person.ID}}, 204, nil)
+	attach(t, server, manager, path+"/tasks/"+first.ID, "notes.md", []byte("# Notes"), 201)
 	about := func(id string) (total int) {
 		t.Helper()
 		if err := service.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM tasks WHERE id = $1) + (SELECT count(*) FROM task_entries WHERE task_id = $1)
 			+ (SELECT count(*) FROM task_status_history WHERE task_id = $1) + (SELECT count(*) FROM dependencies WHERE $1 IN (predecessor_id, successor_id))
+			+ (SELECT count(*) FROM task_attachments WHERE task_id = $1)
 			+ (SELECT count(*) FROM notifications WHERE link LIKE '%?task=' || $1)`, id).Scan(&total); err != nil {
 			t.Fatal(err)
 		}
 		return total
 	}
-	if about(first.ID) < 7 {
+	if about(first.ID) < 8 {
 		t.Fatalf("the test task has too little attached: %d", about(first.ID))
 	}
 	kept := about(second.ID)

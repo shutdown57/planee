@@ -42,6 +42,7 @@ func (a *App) agentProjectWorkRoutes(p fiber.Router) {
 	p.Patch("/tasks/:task", a.agentProjectWrite("tasks", "task.edit", 200, a.agentEditTask))
 	p.Post("/tasks/:task/move", a.agentProjectWrite("tasks", "task.move", 200, a.moveTask))
 	p.Post("/tasks/:task/comments", a.agentProjectWrite("tasks", "task.comment", 200, a.addComment))
+	p.Post("/tasks/:task/attachments", a.agentProjectWrite("tasks", "task.attach", 201, a.agentAttachFile))
 	p.Post("/dependencies", a.agentProjectWrite("tasks", "dependency.add", 200, a.addDependency))
 	p.Delete("/dependencies/:predecessor/:successor", a.agentProjectWrite("tasks", "dependency.remove", 200, a.agentRemoveDependency))
 	p.Post("/milestones", a.agentProjectWrite("tasks", "milestone.create", 201, a.createMilestone))

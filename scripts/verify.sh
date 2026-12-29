@@ -114,6 +114,7 @@ invite PLANEE_TEST_TASKS_HALLMARK_LINK 'Hallmark visual baseline' assignments@ex
 invite PLANEE_TEST_TASKS_WORKSPACE_LINK 'My workspace' assignments@example.test
 invite PLANEE_TEST_ADMIN_OWNER_LINK 'Admin browser test' admin-owner@example.test
 invite PLANEE_TEST_PLATFORM_ADMIN_LINK 'Platform admin browser test' platform-admin@example.test
+invite PLANEE_TEST_ATTACHMENTS_LINK 'Attachments browser test' attachments@example.test
 invite PLANEE_TEST_USERS_ADMIN_LINK 'User management test' users-admin@example.test
 export PLANEE_TEST_USERS_ADMIN_EMAIL=users-admin@example.test
 export PLANEE_TEST_PLATFORM_ADMIN_EMAIL=platform-admin@example.test
@@ -142,6 +143,22 @@ if [[ $limited != 429 || $other != *' 401 '* ]]; then
     printf 'Unexpected sign-in limits: repeated visitor got %s, another visitor got %s.\n' "$limited" "$other" >&2
     exit 1
 fi
+
+# Caddy checks the sign-in before it passes on a large upload, and keeps the small limit for everything else.
+head -c 9000000 /dev/zero > "$scratch/upload"
+project_path="$PUBLIC_ORIGIN/api/v1/workspaces/w/projects/p/tasks"
+agent_path="$PUBLIC_ORIGIN/api/v1/agent/workspaces/w/projects/p/tasks"
+check_upload() {
+    local status
+    status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "Origin: $PUBLIC_ORIGIN" --data-binary "@$scratch/upload" "$1")
+    if [[ $status != "$2" ]]; then
+        printf 'Unexpected status for a large request to %s: got %s, want %s.\n' "$1" "$status" "$2" >&2
+        exit 1
+    fi
+}
+check_upload "$project_path/t/attachments" 401
+check_upload "$agent_path/t/attachments" 401
+check_upload "$project_path" 413
 
 # With the API down, pages must still load and API calls must return the error format the app reads.
 "${compose[@]}" stop api

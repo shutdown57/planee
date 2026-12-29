@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '~/components/ui/sheet'
 import { Skeleton } from '~/components/ui/skeleton'
 import { Textarea } from '~/components/ui/textarea'
-import { priorities, stages, type Person, type Task, type TaskEntry } from '~/lib/types'
+import { priorities, stages, type Attachment, type Person, type Task, type TaskEntry } from '~/lib/types'
 
 const { timestampLabel } = usePlaneeFormats()
 const { activityText } = useSystemMessages()
@@ -20,6 +20,7 @@ const emit = defineEmits<{ close: []; closeAutoFocus: [event: Event]; saved: [ta
 const form = reactive({ title:'', description:'', status:'todo' as Task['status'], priority:'none' as Task['priority'], assignee_id:'', labels:'', start_date:'', finish_date:'', version:0, archived:false })
 const savedTask = shallowRef<Task>()
 const entries = ref<TaskEntry[]>([])
+const attachments = ref<Attachment[]>([])
 const loading = ref(false)
 const loadFailed = ref(false)
 const busy = ref(false)
@@ -39,19 +40,20 @@ function fill(task?: Task) {
   })
 }
 async function load(signal?: AbortSignal, keepDraft = false) {
-  if (!props.taskId) { fill(); entries.value = []; loading.value = false; return }
+  if (!props.taskId) { fill(); entries.value = []; attachments.value = []; loading.value = false; return }
   const base = props.base
   const id = props.taskId
   const current = () => !signal?.aborted && props.open && props.base === base && props.taskId === id
   loading.value = true
   loadFailed.value = false
   try {
-    const result = await api<{task:Task;entries:TaskEntry[]}>(base + '/tasks/' + id, { signal })
+    const result = await api<{task:Task;entries:TaskEntry[];attachments:Attachment[]}>(base + '/tasks/' + id, { signal })
     if (!current()) return
     savedTask.value = result.task
     if (!keepDraft) fill(result.task)
     else form.version = result.task.version
     entries.value = result.entries
+    attachments.value = result.attachments
     stale.value = false
   } catch (e) {
     if (!current()) return
@@ -69,6 +71,7 @@ watch([() => props.open, () => props.taskId, () => props.base], ([open], _, onCl
   loadFailed.value = false
   savedTask.value = undefined
   entries.value = []
+  attachments.value = []
   stale.value = false
   comment.value = ''
   mention.value = 'none'
@@ -82,11 +85,12 @@ watch(() => props.projectRevision, async (_, previous, onCleanup) => {
   onCleanup(() => abort.abort())
   const path = props.base + '/tasks/' + props.taskId
   try {
-    const result = await api<{task:Task;entries:TaskEntry[]}>(path, { signal: abort.signal })
+    const result = await api<{task:Task;entries:TaskEntry[];attachments:Attachment[]}>(path, { signal: abort.signal })
     if (!props.open || abort.signal.aborted || path !== props.base + '/tasks/' + props.taskId) return
     if (savedTask.value && savedTask.value.id === result.task.id && savedTask.value.version > result.task.version) return
     savedTask.value = result.task
     entries.value = result.entries
+    attachments.value = result.attachments
     if (form.version !== result.task.version) {
       stale.value = true
       if (!error.value) error.value = 'errors.taskConflict'
@@ -143,6 +147,17 @@ async function sendComment() {
     if (e instanceof RequestError && [401, 403, 404].includes(e.status)) emit('unavailable', error.value)
   }
   finally { busy.value = false }
+}
+async function refreshAttachments() {
+  const path = props.base + '/tasks/' + props.taskId
+  try {
+    const result = await api<{entries:TaskEntry[];attachments:Attachment[]}>(path)
+    if (path !== props.base + '/tasks/' + props.taskId) return
+    entries.value = result.entries
+    attachments.value = result.attachments
+  } catch (e) {
+    if (e instanceof RequestError && [401, 403, 404].includes(e.status)) emit('unavailable', errorKey(e))
+  }
 }
 function markMention(value: unknown) {
   if (typeof value !== 'string' || value === 'none') return
@@ -218,6 +233,7 @@ function markMention(value: unknown) {
             </AlertDialog>
           </SheetFooter>
         </form>
+        <TaskAttachments v-if="taskId && !loading && !loadFailed" :key="taskId" :path="base + '/tasks/' + taskId + '/attachments'" :items="attachments" :readonly="readonly || savedTask?.archived" :manager="canDelete" @changed="refreshAttachments" />
         <section v-if="taskId && !loading && !loadFailed" class="space-y-3 border-t pt-4">
           <h3 class="flex items-center gap-2 text-sm font-semibold"><History :size="16" aria-hidden="true" /> {{ $t('ui.activity') }}</h3>
           <form v-if="!readonly && !form.archived" class="space-y-2" @submit.prevent="sendComment">

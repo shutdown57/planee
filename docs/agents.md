@@ -119,7 +119,9 @@ The adapter uses local MCP stdio and connects to the configured Planee instance 
 | `create_project` | `POST /agent/workspaces/{workspace}/projects` returns the project ID, workspace ID, and URL. Requires the creation permission and a request key. |
 | `claim_project` | `POST /agent/workspaces/{workspace}/projects/{project}/claim` returns the project and its lead. Requires Manager access and a vacant slot, or that this agent is already the lead. |
 | `list_tasks` | `GET /agent/workspaces/{workspace}/projects/{project}/tasks` returns summaries with assignment, status, version and a description excerpt. |
-| `get_task` | `GET /agent/workspaces/{workspace}/projects/{project}/tasks/{task}` returns the full task and the latest 100 activity entries and comments, newest first. |
+| `get_task` | `GET /agent/workspaces/{workspace}/projects/{project}/tasks/{task}` returns the full task, its attachments, and the latest 100 activity entries and comments, newest first. |
+| `get_attachment` | `GET /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/attachments/{attachment}` returns the file in base64. MCP returns images up to 3 MB as pictures and text up to 64 KB as text. It saves other files to a private temporary folder on this computer and returns the path. |
+| `attach_file` | `POST /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/attachments` returns the saved attachment. Requires the tasks grant and a request key. MCP takes an absolute path to a PNG, JPEG, GIF, WebP, PDF, HTML or Markdown file up to 10 MB. It refuses a link to any other type of file. |
 | `publish_backlog` | `POST /agent/workspaces/{workspace}/projects/{project}/tasks/batch` returns the ref, ID and URL of each created task. Requires a request key. |
 | `claim_task` | `POST /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/claim` returns the task and current version. The claim preserves its status. |
 | `update_task_status` | `PATCH /agent/workspaces/{workspace}/projects/{project}/tasks/{task}/status` returns the updated task and new version. Requires the current version and assignment. |

@@ -74,6 +74,15 @@ func (q *Queries) DeleteWorkspaceAgents(ctx context.Context, workspaceID string)
 	return items, nil
 }
 
+const deleteWorkspaceAttachments = `-- name: DeleteWorkspaceAttachments :exec
+DELETE FROM task_attachments a USING tasks t, projects p WHERE t.id = a.task_id AND p.id = t.project_id AND p.workspace_id = $1
+`
+
+func (q *Queries) DeleteWorkspaceAttachments(ctx context.Context, workspaceID string) error {
+	_, err := q.db.Exec(ctx, deleteWorkspaceAttachments, workspaceID)
+	return err
+}
+
 const deleteWorkspaceAudit = `-- name: DeleteWorkspaceAudit :exec
 DELETE FROM audit_events WHERE workspace_id = $1
 `

@@ -21,12 +21,13 @@ var idPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 var tokenPattern = regexp.MustCompile(`^pln_agent_[A-Za-z0-9_-]{43}$`)
 
 type Client struct {
-	profile Profile
-	http    *http.Client
+	profile              Profile
+	http                 *http.Client
+	maxBody, maxResponse int
 }
 
 func New(profile Profile) *Client {
-	return &Client{profile: profile, http: &http.Client{
+	return &Client{profile: profile, maxBody: agentapi.MaxBody, maxResponse: 8 << 20, http: &http.Client{
 		Timeout: 20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -61,8 +62,8 @@ func (c *Client) requestConditional(ctx context.Context, method, path, key, revi
 		if err != nil {
 			return err
 		}
-		if len(payload) > agentapi.MaxBody {
-			return errors.New("request exceeds Planee's 128 KiB limit; split the backlog into smaller batches")
+		if len(payload) > c.maxBody {
+			return errors.New("request exceeds Planee's size limit; split a backlog into smaller batches")
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.profile.Origin+"/api/v1/agent"+path, bytes.NewReader(payload))
@@ -85,12 +86,12 @@ func (c *Client) requestConditional(ctx context.Context, method, path, key, revi
 		return fmt.Errorf("Planee request failed: %w", err)
 	}
 	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, 8<<20+1))
+	data, err := io.ReadAll(io.LimitReader(res.Body, int64(c.maxResponse)+1))
 	if err != nil {
 		return fmt.Errorf("read Planee response: %w", err)
 	}
-	if len(data) > 8<<20 {
-		return errors.New("Planee response exceeded 8 MiB; request a smaller page")
+	if len(data) > c.maxResponse {
+		return errors.New("Planee response is too large; request a smaller page")
 	}
 	if res.StatusCode >= 300 {
 		var problem struct{ Code, Title string }

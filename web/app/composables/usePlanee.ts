@@ -13,7 +13,7 @@ export async function api<T = void>(path: string, options: { method?: string; bo
   const response = await fetch('/api/v1' + path, {
     ...request,
     credentials: 'same-origin',
-    ...(body === undefined ? { headers } : { body: JSON.stringify(body), headers: { ...headers, 'Content-Type': 'application/json' } }),
+    ...(body === undefined ? { headers } : body instanceof Blob ? { body, headers: { ...headers, 'Content-Type': 'application/octet-stream' } } : { body: JSON.stringify(body), headers: { ...headers, 'Content-Type': 'application/json' } }),
   })
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}))
